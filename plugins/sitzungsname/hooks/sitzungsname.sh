@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Hook für SessionStart und UserPromptSubmit: Der Sitzungsname beginnt immer mit dem Repo-Namen.
-#   ohne Namen            -> Claudes automatischer Titel als "repo · Titel", bis dahin nur im Fenster "repo"
-#   /rename test          -> beim nächsten Prompt "repo · test" (ersetzt also nichts)
-#   schon "repo · test"   -> bleibt
+# Hook für SessionStart und UserPromptSubmit: Der Sitzungsname endet immer auf den Repo-Namen.
+#   ohne Namen            -> Claudes automatischer Titel als "Titel · repo", bis dahin nur im Fenster "repo"
+#   /rename test          -> beim nächsten Prompt "test · repo" (ersetzt also nichts)
+#   schon "test · repo"   -> bleibt
+#   noch "repo · test"    -> wird zu "test · repo" (Reihenfolge bis 0.2.0)
 # Läuft zweimal, siehe hooks.json: ohne Argument wartet Claude auf das Ergebnis und setzt den Namen,
 # mit "fenster" läuft der Hook im Hintergrund und setzt den Fenstertitel ("Claude · <Name>").
 # Das geht getrennt, weil terminaltitel.ps1 sonst jeden geänderten Titel lang den Prompt aufhielte.
@@ -48,9 +49,10 @@ case "$alt" in
             ki=$(jq -r '.aiTitle // empty' <<<"${zeilen##*$'\n'}" 2>/dev/null)
             ki=${ki%$'\r'}
         fi
-        if [ -n "$ki" ]; then neu="$repo · $ki"; else neu=$repo; fi ;;
-    "$repo"|"$repo · "*) neu=$alt ;;
-    *)                 neu="$repo · $alt" ;;
+        if [ -n "$ki" ]; then neu="$ki · $repo"; else neu=$repo; fi ;;
+    "$repo"|*" · $repo") neu=$alt ;;
+    "$repo · "*)       neu="${alt#"$repo · "} · $repo" ;;
+    *)                 neu="$alt · $repo" ;;
 esac
 
 if [ "${1:-}" = fenster ]; then

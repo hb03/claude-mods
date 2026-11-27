@@ -1,5 +1,5 @@
 {
   "name": "sitzungsname",
-  "version": "0.2.0",
-  "description": "Sitzungsnamen beginnen immer mit dem Repo-Namen: aus /rename test wird „repo · test“, ohne eigenen Namen übernimmt der Hook Claudes automatischen Titel. Unter Windows zeigt das Konsolenfenster denselben Namen."
+  "version": "0.3.0",
+  "description": "Sitzungsnamen enden immer auf den Repo-Namen: aus /rename test wird „test · repo“, ohne eigenen Namen übernimmt der Hook Claudes automatischen Titel. Unter Windows zeigt das Konsolenfenster denselben Namen."
 }

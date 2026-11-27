@@ -130,11 +130,11 @@ while [ -n "$d" ]; do
     case "$d" in */*) d=${d%/*} ;; *) d= ;; esac
 done
 
-# Sitzungsname (/rename) hinter das Repo; "repo · name" schreibt der Hook sitzungsname.sh selbst.
+# Sitzungsname (/rename) vor das Repo; "name · repo" schreibt der Hook sitzungsname.sh selbst.
 case "$session_name" in
     ''|"$repo") ;;
     *" · "*) repo=$session_name ;;
-    *) repo="$repo · $session_name" ;;
+    *) repo="$session_name · $repo" ;;
 esac
 
 # ---------- Zusammenbau in einem awk-Lauf ----------
