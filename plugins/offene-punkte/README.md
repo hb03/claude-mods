@@ -30,6 +30,7 @@ Mod für Claude Code: führt, was in einer Sitzung noch offen ist – Entscheidu
 | `/offen gedanke <Text>` · `/offen gedanken` · `/offen gedanke 3 senden|interview|punkt|erledigt|weg` · `/offen gedanken prüfen` | Gedanken |
 | `/offen kosten [Tage]` | Haiku-Kosten je Art, Kontext fürs Hauptmodell, Nutzung je Befehl |
 | `/offen senden` · `/offen leeren` | gesammelte Antworten jetzt senden; Liste leeren |
+| `/offene-punkte:offen-fragen` | Skill für die Handy-App (kein Pane): stellt die offenen Punkte als anklickbare Auswahl und führt die Antworten über `eingang.txt` aus |
 | `/zusammenfassung` | die ganze Sitzung zusammenfassen (Fork des Hauptmodells) |
 
 Eine selbst geschriebene Antwort „Zum offenen Punkt „Titel“: …“ schließt den Punkt mit der Nachricht.
