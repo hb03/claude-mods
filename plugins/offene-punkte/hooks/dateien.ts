@@ -5,7 +5,7 @@ import type { Punkt } from '../types'
 import {
   LEBT_MS, SPERRE_ALT_MS, abgleichen, ablageDaten, ablageLesen, ablageText, alteReste, alteVerlaeufe, ausnahmeErgaenzen, befehlEntfernen,
   befehlFreigeben, befehlSperren, befehlVerschieben, datum, entscheidungenAus, fragbar, geschlossenFuehren, hoechsteImVerlauf, hoechsteNr,
-  installierteVersion, laufendeVersion, laufendeVersionSetzen, manifestVersion, monatsKopf, neuerAlsLaufend, ordnerName, statuszeile, stempeln,
+  installierteVersion, laufendeVersion, laufendeVersionSetzen, manifestVersion, monatsKopf, hauptRepoAus, neuerAlsLaufend, ordnerName, statuszeile, stempeln,
   indexErgaenzen, punktIndexZeile, tagAnhaengen, uebernehmen, verlaufKopf, verlaufsEintraege, zuGeschlossen,
 } from './logik'
 import type { Ablage, Geschlossen, Nutzungsquelle, Sicht } from './logik'
@@ -63,9 +63,30 @@ async function ermittleOrt($: EngineInterface): Promise<{ ordner: string } | nul
     if (neu !== null) await $.fs.write(datei, neu)
     return { ordner: `${wurzel}/offene-punkte` }
   }
+  // Ein git-Worktree (.git ist eine Datei) oder ein Unterordner des Repos: derselbe Ablageordner wie im Hauptrepo,
+  // damit alle Sitzungen eines Projekts dieselbe Liste und dieselben Pläne sehen. Ohne git bleibt es beim Rückfall.
+  const haupt = await hauptRepo($, wurzel)
+  if (haupt !== null) {
+    const datei = `${haupt}/.git/info/exclude`
+    const alt = await $.fs.read(datei).then(t => String(t)).catch(() => '')
+    const neu = ausnahmeErgaenzen(alt)
+    if (neu !== null) await $.fs.write(datei, neu).catch(() => undefined)
+    return { ordner: `${haupt}/offene-punkte` }
+  }
   const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
   if (home === undefined) return null
   return { ordner: `${home.replace(/[\\/]+$/, '')}/.claude/offene-punkte/${ordnerName(wurzel)}` }
+}
+
+/** Das Hauptrepo zu einem Startordner, der selbst kein `.git`-Ordner hat; null ohne git oder ohne Repo. */
+async function hauptRepo($: EngineInterface, wurzel: string): Promise<string | null> {
+  for (const argv of [['git', '-C', wurzel, 'rev-parse', '--path-format=absolute', '--git-common-dir'], ['git', '-C', wurzel, 'rev-parse', '--git-common-dir']]) {
+    const r = await $.process.run(argv).catch(() => null)
+    if (r === null || r.exitCode !== 0) continue
+    const haupt = hauptRepoAus(r.stdout ?? '', wurzel)
+    if (haupt !== null) return haupt
+  }
+  return null
 }
 
 export function ablageOrt($: EngineInterface) {

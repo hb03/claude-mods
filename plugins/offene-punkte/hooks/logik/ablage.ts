@@ -213,6 +213,26 @@ export function tagAnhaengen(monat: string, tag: string, tagesText: string): str
 export const ordnerName = (wurzel: string): string =>
   wurzel.replace(/^[A-Za-z]:/, '').replace(/[\\/]+/g, '-').replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^-+|-+$/g, '') || 'wurzel'
 
+/**
+ * Das Hauptrepo aus der Ausgabe von `git rev-parse --git-common-dir`: ein Worktree und ein Unterordner des Repos
+ * teilen sich so den Ablageordner des Hauptrepos. Relative Angaben gelten vom Startordner aus. null, wenn die Ausgabe
+ * nicht auf ein gewöhnliches `<repo>/.git` zeigt (leer, bares Repo, Submodul): dann bleibt es beim bisherigen Verhalten.
+ */
+export function hauptRepoAus(ausgabe: string, wurzel: string): string | null {
+  const roh = (ausgabe.split(/\r?\n/)[0] ?? '').trim().replace(/\\/g, '/')
+  if (roh === '') return null
+  const absolut = /^([A-Za-z]:)?\//.test(roh)
+  const teile = (absolut ? roh : `${wurzel.replace(/[\\/]+$/, '').replace(/\\/g, '/')}/${roh}`).split('/')
+  const aus: string[] = []
+  for (const t of teile) {
+    if (t === '..') aus.pop()
+    else if (t !== '.' && !(t === '' && aus.length > 0)) aus.push(t)
+  }
+  const m = /^(.+)\/\.git$/.exec(aus.join('/'))
+  // Ein Submodul (…/.git/modules/x) endet nicht auf /.git und fällt damit heraus.
+  return m !== null ? (m[1] ?? null) : null
+}
+
 /** Zeile, die in .git/info/exclude stehen muss. */
 export const AUSNAHME = '/offene-punkte/'
 
