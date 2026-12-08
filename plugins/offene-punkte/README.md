@@ -11,6 +11,8 @@ Mod für Claude Code: führt, was in einer Sitzung noch offen ist – Entscheidu
 - **Alterndes schließt sich.** Punkte, die Claude über viele Antworten nicht mehr erwähnt, und nicht aufgegriffene Angebote schließen sich ohne Frage; beim Start und dann stündlich gleicht Haiku Punkte, die seit sechs Stunden liegen, mit den Commits und Entscheidungen seither ab (einmal je Projekt, nicht je Sitzung).
 - **Überblick.** Alle zwölf Antworten, nach jeder Compaction und bei `/zusammenfassung` schreibt Haiku einen Überblick der Sitzung fort (alter Überblick plus neue Nachrichten; nach drei Fortschreibungen einmal ganz neu).
 - **Übergabe.** `/offen übergabe` lässt das Hauptmodell aufschreiben, was die nächste Sitzung braucht, legt es in `uebergaben/` ab und führt `/clear` aus; die nächste neue Unterhaltung bekommt es mit der ersten Nachricht, sonst den Überblick der letzten Sitzung.
+- **Pläne.** Ein Vorhaben mit mehreren Schritten über mehrere Sitzungen legt Claude als ```` ```plan ````-Block an (Skill `offene-punkte:plan`: wann Plan statt Punkt, Blockformat, Marken, gute Schritte). Je Plan eine Datei `plaene/P<nr>-<kurzname>.md`, die der Stand ist; Schritte sind offen, in Arbeit (mit Sitzung), erledigt (mit Beleg), blockiert (wartet auf einen Punkt), entfallen oder verwaist (die Sitzung lebt nicht mehr). Claude meldet mit Marken wie `schritt erledigt: P7.2 – Commit abc1234`; eine Commit-Zeile `Plan: P7.2 erledigt` hakt von selbst ab, der stündliche Haiku-Abgleich nur mit dem Vermerk „laut Abgleich“. Jede Nachricht trägt nur bei Änderung eine Zeile je Plan (höchstens drei), der Dauerhinweis ist eine Zeile und nur mit aktivem Plan. Sind alle Schritte zu, schließt sich der Plan, die Datei geht nach `archiv/plaene/` und eine Zeile in den Index; 14 Tage ohne Änderung ergeben einmal einen normalen Punkt.
+- **Archiv.** `archiv/index-JJJJ.md` führt je Plan und je geschlossenem Punkt eine Zeile (`P7 · Titel · 08.12.–15.12. · erledigt · 4 Schritte · 5af7980 · plaene/P7-….md`, `#874 · Titel · 08.12. · entschieden: a · antworten-2026-12-08.md`). Archiv und Index werden nie eingespielt; Claude sucht per Grep im Index und liest nur den einen Abschnitt (Skill `plan`). Der Index nennt für Punkte den Tagesnamen; nach 30 Tagen steht der Tag in `antworten-JJJJ-MM.md` unter „## JJJJ-MM-TT“ – so bleibt der Index beim Aufräumen unberührt. Das Archiv wird nie automatisch gelöscht. Noch offen: ein Archiv für verarbeitete Gedanken (`archiv/gedanken-JJJJ.md`) – claude-web schreibt `gedanken.md` ebenfalls, das braucht eine Abstimmung.
 - **Gedanken.** `/offen gedanke <Text>` notiert einen Einfall in `gedanken.md` (wie claude-web es führt); senden, ins Planungsinterview geben, als Punkt übernehmen, prüfen lassen. Claude vermerkt per „gedanke erledigt: G3 – Commit abc1234“.
 
 ## Befehle
@@ -28,6 +30,11 @@ Mod für Claude Code: führt, was in einer Sitzung noch offen ist – Entscheidu
 | `/offen überblick` | Überblick ganz neu schreiben |
 | `/offen übergabe [nur]` · `/offen übergaben` · `/offen übergabe 2` | Übergabe schreiben (ohne `/clear` mit „nur“), Archiv, ältere zeigen |
 | `/offen gedanke <Text>` · `/offen gedanken` · `/offen gedanke 3 senden|interview|punkt|erledigt|weg` · `/offen gedanken prüfen` | Gedanken |
+| `/offen plan` · `/offen plan 7` | Pläne mit Fortschritt; die Schritte eines Plans |
+| `/offen plan 7 weiter` | Claude bitten, den nächsten freien (oder verwaisten) Schritt aufzunehmen |
+| `/offen plan 7 ruht\|aktiv\|abbrechen [Grund]` | Zustand eines Plans ändern |
+| `/offen plan 7 schritt 3 erledigt\|offen\|entfällt [Text]` | Korrektur von Hand, ohne Beleg-Pflicht (Beleg „von Hand“), auch an fremden oder verwaisten Schritten |
+| `/offen archiv index` | einmalig und wiederholbar: Index aus vorhandenen `antworten-*.md` aufbauen, ohne Haiku |
 | `/offen kosten [Tage]` | Haiku-Kosten je Art, Kontext fürs Hauptmodell, Nutzung je Befehl |
 | `/offen senden` · `/offen leeren` | gesammelte Antworten jetzt senden; Liste leeren |
 | `/offene-punkte:offen-fragen` | Skill für die Handy-App (kein Pane): stellt die offenen Punkte als anklickbare Auswahl und führt die Antworten über `eingang.txt` aus |
@@ -42,10 +49,12 @@ Im Git-Repo `<projekt>/offene-punkte/` (in `.git/info/exclude` eingetragen), son
 | Datei | Inhalt |
 |---|---|
 | `offen.md` | lesbare Liste mit Datenblock im HTML-Kommentar (für ältere Sitzungen) |
-| `offen.json` | dieselben Daten als JSON – Schnittstelle für claude-web; Feld `geschlossen` führt Geschlossenes 14 Tage als Grabstein |
+| `offen.json` | dieselben Daten als JSON – Schnittstelle für claude-web; Feld `geschlossen` führt Geschlossenes 14 Tage als Grabstein; optionales Feld `plaene` (nr, titel, zustand, fertig, gesamt, dran) zeigt aktive und ruhende Pläne – abgeleitet aus `plaene/`, nie zurückgelesen |
 | `antworten-JJJJ-MM-TT.md` | Entscheidungen mit Gründen; älter als 30 Tage in `antworten-JJJJ-MM.md` |
 | `uebergaben/` | Übergaben (`JJJJ-MM-TT-HHMM.md`, `index.md`, `wartet.txt`) |
 | `gedanken.md` | Gedanken (`### G3 · 14.10.2026 09:12 · Vermerk`) |
+| `plaene/P<nr>-<kurzname>.md` | je Plan eine Datei (`# P7 Titel \| aktiv`, Zeilen `ziel:`, `bezug:`, `details:`, dann `N [ ] Text`); die Datei ist der Stand |
+| `archiv/` | `index-JJJJ.md` (eine Zeile je Plan und Punkt) und `plaene/` (abgeschlossene Pläne); nie eingespielt |
 | `eingang.txt` | Befehle von außen, je Zeile ein `/offen`-Befehl ohne das „/offen“; alle 15 s gelesen, nur von einer Sitzung ausgeführt |
 | `kosten.jsonl` | je Haiku-Aufruf eine Zeile mit Tokens; `art: "kontext"` schätzt, was Claude mitbekommt; `art: "nutzung"` zählt Befehle, Wahlen, Blöcke und Marken |
 | `.sperre/` | Sperrordner beim Schreiben (siehe unten) |
@@ -57,6 +66,8 @@ Im Git-Repo `<projekt>/offene-punkte/` (in `.git/info/exclude` eingetragen), son
 - Jede Sitzung schreibt `offen.md`, `offen.json`, Tagesverlauf und `gedanken.md` unter einer **Sperre**: `mkdir offene-punkte/.sperre` gelingt genau einer; ist sie älter als 15 s, gilt sie als verwaist und wird aufgehoben; nach rund 3 s Warten wird ohne Sperre geschrieben. Wer die Sperre hält, hebt sie per `rmdir` wieder auf. claude-web beachtet dieselbe Sperre beim Schreiben von `gedanken.md`.
 - **Grabsteine:** geschlossene Punkte stehen 14 Tage in `offen.json` (`geschlossen`), auch wenn sie aus der Liste gefallen sind. Eine Sitzung, die einen Punkt noch offen kennt, schreibt ihn nicht wieder auf.
 - **Nachladen:** ändert eine andere Sitzung `offen.md`, kommt der Stand per Änderungszeit im Eingangstakt und vor jeder Nachricht herein.
+- **Worktrees und Unterordner:** Eine Sitzung in einem git-Worktree oder in einem Unterordner des Repos nutzt den Ablageordner des Hauptrepos (`git rev-parse --git-common-dir`), damit alle Sitzungen eines Projekts dieselbe Liste und dieselben Pläne sehen; die Ausnahme in `.git/info/exclude` steht im Hauptrepo. Ohne git oder ohne Repo bleibt es beim Ordner unter `~/.claude/offene-punkte/`.
+- **Planschritte:** Ein Schritt in Arbeit trägt die Sitzung; ohne Lebenszeichen (5 Minuten) gilt er als verwaist und kann von einer anderen Sitzung (oder von Hand) übernommen werden. Alles Schreiben an Plandateien läuft unter derselben Sperre mit Neu-Lesen. Sitzungen ohne Menschen (`claude -p`, `--bg`) schreiben ihr Lebenszeichen selbst und bekommen nur Pläne mit eigenem oder verwaistem Schritt.
 - **Lebenszeichen:** beim Start übernimmt eine Sitzung nur Punkte von Sitzungen ohne frisches Zeichen (5 Minuten); Punkte laufender Sitzungen stehen in `/offen`, werden dort aber nicht gefragt.
 
 ## Optionen
@@ -72,6 +83,7 @@ Ohne Menschen davor (`claude -p`, SDK) bleibt der Mod still; Antworten auf Masch
 ## Aufbau
 
 - `hooks/register.tsx` verdrahtet die Hooks; `zustand.ts` hält den geteilten Zustand (`z`) und die Marken der Auswahl.
+- `plaene.ts` (Pläne: Lesen, Eingang, Einspielung, Verwaist, Commit-Zeilen, Archiv, `/offen plan`), `logik/plan.ts` und `logik/archiv.ts` (reine Funktionen für Plandatei, Marken, Anzeige und Index).
 - `dateien.ts` (Sperre, Schreiben, Speichern, Nachladen, Lebenszeichen), `haiku.ts` (Nachfassen, Abgleich, Überblick), `antworten.ts` (Wahl, Sammeln, Senden), `kommandos.ts` (`/offen`, Block, Gedanken, Übergabe, `eingang.txt`), `oberflaeche.tsx` (Bausteine für Band und Pane).
 - `hooks/logik.ts` ist die Sammeldatei der reinen Funktionen aus `hooks/logik/` – und hält `AUFTRAG` wörtlich, weil claude-webs `remote_punkte.py` sie als Text liest.
 - Zwei Regeln des Laders: `$` wandert über Dateigrenzen nur in Funktionsdeklarationen (`function f($)`), und `read`/`update` nehmen nur Zustandsreferenzen (`atom(...)`), die in derselben Datei stehen.
