@@ -15,6 +15,7 @@ import type { Wahl } from './antworten'
 import { ablageOrt, aendere, lebenszeichen, mitSperre, nachladen, nummernAb, nutzung, schreiben, sicht, speichern, windowsHost, zeigeStatus } from './dateien'
 import { ueberblickErneuern } from './haiku'
 import { optionenText } from './oberflaeche'
+import { archivIndexAufbauen, planBefehl } from './plaene'
 
 // Die Zustandsreferenzen stehen in jeder Datei, die sie liest oder schreibt: der Lader der Engine
 // nimmt an read/update nur Referenzen aus derselben Datei (kein Import).
@@ -319,6 +320,8 @@ export async function offenKommando($: EngineInterface, args: string, quelle: 'b
   if (k.art !== 'fehler') void nutzung($, quelle, k.art === 'punkt' ? k.tun : k.art === 'gedanke' ? `gedanke-${k.tun}` : k.art).catch(() => undefined)
   if (k.art === 'liste') return null
   if (k.art === 'fehler') return k.text
+  if (k.art === 'archiv-index') return archivIndexAufbauen($)
+  if (k.art === 'plan-liste' || k.art === 'plan-zeigen' || k.art === 'plan-weiter' || k.art === 'plan-zustand' || k.art === 'plan-schritt') return planBefehl($, k)
   if (k.art === 'senden') {
     const n = gesammelt(await read($, punkteA)).length
     if (z.vorschlag !== '') {

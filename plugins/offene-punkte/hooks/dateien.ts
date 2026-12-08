@@ -6,7 +6,7 @@ import {
   LEBT_MS, SPERRE_ALT_MS, abgleichen, ablageDaten, ablageLesen, ablageText, alteReste, alteVerlaeufe, ausnahmeErgaenzen, befehlEntfernen,
   befehlFreigeben, befehlSperren, befehlVerschieben, datum, entscheidungenAus, fragbar, geschlossenFuehren, hoechsteImVerlauf, hoechsteNr,
   installierteVersion, laufendeVersion, laufendeVersionSetzen, manifestVersion, monatsKopf, neuerAlsLaufend, ordnerName, statuszeile, stempeln,
-  tagAnhaengen, uebernehmen, verlaufKopf, verlaufsEintraege, zuGeschlossen,
+  indexErgaenzen, punktIndexZeile, tagAnhaengen, uebernehmen, verlaufKopf, verlaufsEintraege, zuGeschlossen,
 } from './logik'
 import type { Ablage, Geschlossen, Nutzungsquelle, Sicht } from './logik'
 import { z } from './zustand'
@@ -26,7 +26,10 @@ export async function sicht($: EngineInterface): Promise<Sicht> {
 
 export async function zeigeStatus($: EngineInterface) {
   const [punkte, prueft, s] = await Promise.all([read($, punkteA), read($, prueftA), sicht($)])
-  $.ui.status(statuszeile(punkte, prueft, s))
+  const basis = statuszeile(punkte, prueft, s)
+  // Pläne ("P7 1/4 · P8 0/3") nur mit aktivem Plan; der Text kommt aus dem letzten Lesen der Plandateien.
+  if (z.planStatus === '') return $.ui.status(basis)
+  $.ui.status(basis === undefined ? `▣ ${z.planStatus} · /offen` : basis.replace(/ · \/offen$/, ` · ${z.planStatus} · /offen`))
 }
 
 /** Ab hier zaehlen neue Nummern: hoechste je vergebene, mindestens die hoechste in der Liste. */
@@ -179,11 +182,14 @@ export async function speichern($: EngineInterface, mitAbgleich = true, verlauf:
     await update($, geschlossenA, () => geschlossen)
     const [punkte, ueberblick, h] = await Promise.all([read($, punkteA), read($, ueberblickA), read($, hoechsteA)])
     const daten = { punkte, ueberblick, hoechsteNr: h, geschlossen }
+    // Die Pläne frisch aus ihren Dateien (nur Kurzfassung in offen.json).
+    const planAnzeige = z.planQuelle !== null ? await z.planQuelle().catch(() => null) : null
+    if (planAnzeige !== null) z.planStatus = planAnzeige.status
     await Promise.all([
       schreiben($, datei, ablageText(daten, jetzt))
         .catch(fehler => $.ui.log(`offene-punkte: offen.md nicht geschrieben (${String(fehler)})`)),
       // Dieselben Daten als reine JSON-Datei fuer claude-web; der Block in offen.md bleibt fuer aeltere Sitzungen.
-      schreiben($, `${o.ordner}/offen.json`, `${ablageDaten(daten, jetzt, z.installiert)}\n`)
+      schreiben($, `${o.ordner}/offen.json`, `${ablageDaten(daten, jetzt, z.installiert, planAnzeige?.kurz ?? [])}\n`)
         .catch(fehler => $.ui.log(`offene-punkte: offen.json nicht geschrieben (${String(fehler)})`)),
     ])
     await dateiStandMerken($, datei)
@@ -290,6 +296,32 @@ export async function nutzung($: EngineInterface, quelle: Nutzungsquelle, was: s
   await kostenSchreiben($, nutzungZeile(quelle, was, z.sitzung, await $.clock.now()))
 }
 
+/**
+ * Zeilen in archiv/index-JJJJ.md (Jahr der Zeile): vorhandene Schluessel werden uebersprungen, geschrieben wird atomar
+ * unter der Sperre. Der Index wird nie eingespielt; er ist nur zum Suchen da.
+ */
+export async function indexSchreiben($: EngineInterface, zeilen: readonly { jahr: number | string; zeile: string }[]) {
+  if (zeilen.length === 0) return
+  const o = await ablageOrt($)
+  if (o === null) return
+  await mitSperre($, () => indexOhneSperre($, o.ordner, zeilen))
+}
+
+/** Dasselbe für Aufrufer, die die Sperre schon halten (die Sperre ist nicht verschachtelbar). */
+export async function indexOhneSperre($: EngineInterface, ordner: string, zeilen: readonly { jahr: number | string; zeile: string }[]): Promise<boolean> {
+  let ok = true
+  for (const jahr of new Set(zeilen.map(x => String(x.jahr)))) {
+    const datei = `${ordner}/archiv/index-${jahr}.md`
+    const alt = await $.fs.read(datei).then(t => String(t)).catch(() => '')
+    const neu = indexErgaenzen(alt, jahr, zeilen.filter(x => String(x.jahr) === jahr).map(x => x.zeile))
+    if (neu === null) continue
+    await schreiben($, datei, neu).catch(fehler => { ok = false; $.ui.log(`offene-punkte: Index nicht geschrieben (${String(fehler)})`) })
+    // Zurücklesen: nur was wirklich im Index steht, zählt als archiviert.
+    if ((await $.fs.read(datei).then(t => String(t)).catch(() => '')) !== neu) ok = false
+  }
+  return ok
+}
+
 /** Liste aendern; was dabei geschlossen oder wieder geoeffnet wird, geht in den Verlauf. Alles landet in der Datei. */
 export async function aendere($: EngineInterface, fn: (liste: Punkt[]) => Punkt[]): Promise<Punkt[]> {
   const vorher = await read($, punkteA)
@@ -303,6 +335,12 @@ export async function aendere($: EngineInterface, fn: (liste: Punkt[]) => Punkt[
   await zeigeStatus($)
   // Was gerade geschlossen wurde, damit der Aufrufer davon erzaehlen kann.
   const zu = nachher.filter(p => p.status !== 'offen' && alt.get(p.id)?.status === 'offen')
+  // Eine Zeile je geschlossenem Punkt im Archiv-Index (Verlaufsname = Tagesdatei, siehe punktIndexZeile).
+  const nachNr = zu.filter(p => p.nr !== undefined)
+  if (nachNr.length > 0) {
+    await indexSchreiben($, nachNr.map(p => ({ jahr: new Date(jetzt).getFullYear(), zeile: punktIndexZeile(p, jetzt, `antworten-${datum(jetzt)}.md`) })))
+      .catch(() => undefined)
+  }
   // Planschritte, die auf einen dieser Punkte warteten, werden frei (die Plan-Ablage haengt hier ein, ohne Import).
   if (zu.length > 0 && z.beiGeschlossen !== null) await z.beiGeschlossen(zu).catch(() => undefined)
   return zu

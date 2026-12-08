@@ -123,7 +123,7 @@ test('Block legt P1 an: Datei im Ordner plaene/, eine Rückmeldung an Claude, Ei
   await uhr.settle()
   await fertig($, 'Ich lege den Plan an.\n\n```plan\n# Lernender Kern\nziel: Der Kern lernt aus Fehlern\n1. Stufe 1 bauen\n2. Stufe 1 prüfen | nach 1\n```')
   await uhr.settle()
-  expect(w.dateien.get(P1)).toBe('# P1 Lernender Kern | aktiv\nziel: Der Kern lernt aus Fehlern\n1 [ ] Stufe 1 bauen\n2 [ ] Stufe 1 prüfen | nach 1\n')
+  expect(w.dateien.get(P1)).toBe(`# P1 Lernender Kern | aktiv\nziel: Der Kern lernt aus Fehlern\nangelegt: ${T}\n1 [ ] Stufe 1 bauen\n2 [ ] Stufe 1 prüfen | nach 1\n`)
 
   await nachricht($)
   await uhr.settle()

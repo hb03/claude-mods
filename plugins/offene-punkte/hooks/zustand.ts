@@ -3,6 +3,7 @@
 import type { Timer } from 'claude-code'
 import type { Punkt } from '../types'
 import { BUDGET_GRENZE } from './logik'
+import type { PlanKurzFassung } from './logik'
 
 /** Kennung des Pane (/offen → „Alle zeigen“). */
 export const PANE = 'offene-punkte'
@@ -112,4 +113,8 @@ export const z = {
   lebenTakt: null as Timer | null,
   // Haengt die Plan-Ablage ein: Punkte wurden geschlossen (aendere), wartende Schritte werden frei.
   beiGeschlossen: null as ((zu: Punkt[]) => Promise<void>) | null,
+  /** Liest die Pläne frisch (Kurzfassung für offen.json und Statuszeile); gesetzt in register, ohne Import-Kreis. */
+  planQuelle: null as (() => Promise<{ kurz: PlanKurzFassung[]; status: string; zeilen: string[] }>) | null,
+  /** Statuszeilen-Teil der Pläne („P7 1/4“), zuletzt gelesen. */
+  planStatus: '',
 }

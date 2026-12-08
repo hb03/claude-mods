@@ -1,21 +1,23 @@
 // Planschritte im Betrieb: plaene/ lesen und schreiben (unter der Sperre), Eingang aus Claudes Antwort,
 // Einspielung, Verwaist-Prüfung, Abhaken über Commits, Punkte und Haiku
-import { atom, read } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import type { Punkt } from '../types'
 import {
   PLAN_LOG_FORMAT, abgleichVermerken, blockAnwenden, commitAnwenden, datum, hatAktivenPlan, hoechstePlanImIndex, markeAnwenden, markenCommits,
   nummerieren, offene, planBloeckeLesen, planCommitTreffer, planDateiName, planEinspielung, planLesen, planMarkenLesen, planNrAusName,
   planRuhePunkt, planText, planVerlaufEintrag, punktFrei, ruheFaellig, sitzungUebertragen, verlaufKopf, verwaistErkennen, wartendeAufGeschlossene,
-  planAbgleichKandidaten,
+  planAbgleichKandidaten, befehlEntfernen, indexAusVerlauf, planAnzeigeZeile, planDetailText, planIndexZeile, planListeText, planWeiterBitte,
+  planZustandHand, schrittHand, planKurzFassung, planStatusText, naechsterSchritt, wirksam,
 } from './logik'
-import type { Plan, PlanAbgleichErgebnis, PlanAbgleichKandidat, PlanKontext } from './logik'
+import type { Kommando, Plan, PlanAbgleichErgebnis, PlanAbgleichKandidat, PlanKontext, PlanKurzFassung } from './logik'
 import { z } from './zustand'
-import { ablageOrt, aendere, lebende, lebenszeichen, mitSperre, nachladen, nummernAb, nutzung, schreiben } from './dateien'
+import { ablageOrt, aendere, indexOhneSperre, lebende, lebenszeichen, mitSperre, nachladen, nummernAb, nutzung, schreiben, speichern, windowsHost, zeigeStatus } from './dateien'
 
 // Die Zustandsreferenzen stehen in jeder Datei, die sie liest oder schreibt: der Lader der Engine
 // nimmt an read/update nur Referenzen aus derselben Datei (kein Import).
 const punkteA = atom({ plugin: 'offene-punkte', key: 'punkte' } as const, [])
+const planStandA = atom({ plugin: 'offene-punkte', key: 'planStand' } as const, 0)
 
 type Datei = { name: string; pfad: string; plan: Plan; geaendert: number }
 
@@ -59,6 +61,8 @@ async function naechstePlanNr($: EngineInterface, dateien: readonly Datei[]): Pr
 async function planSchreiben($: EngineInterface, d: Datei, plan: Plan) {
   await schreiben($, d.pfad, planText(plan))
   d.plan = plan
+  // Das Pane und die Statuszeile zeichnen neu (der Stand steht in den Dateien, nicht im Atom).
+  await update($, planStandA, n => n + 1).catch(() => undefined)
 }
 
 async function gitWurzel($: EngineInterface): Promise<string> {
@@ -141,6 +145,8 @@ export async function planEingang($: EngineInterface, antwort: string) {
   })
   z.hinweiseFuerClaude.push(...meldungen)
   await abschlussMelden($, abgeschlossen)
+  await planArchivieren($)
+  await planAnzeigeNeu($)
 }
 
 /**
@@ -237,9 +243,41 @@ export async function planPruefen($: EngineInterface, anlass: 'start' | 'takt' |
     if (verwaist.length > 0) $.ui.log(`offene-punkte: ${verwaist.join(', ')} verwaist (Sitzung ohne Lebenszeichen)`)
     await abschlussMelden($, abgeschlossen)
     if (ruhe.length > 0) await ruhePunkteAnlegen($, ruhe)
+    await planArchivieren($)
+    if (anlass === 'start' || meldungen.length + abgeschlossen.length + ruhe.length + verwaist.length > 0) await planAnzeigeNeu($)
   } finally {
     z.planLaeuft = false
   }
+}
+
+/**
+ * Abgeschlossene und abgebrochene Pläne ins Archiv: Datei nach archiv/plaene/, eine Zeile in archiv/index-JJJJ.md.
+ * Reihenfolge: Archiv schreiben, zurücklesen, Indexzeile, erst dann die Quelle löschen; alles unter der Sperre.
+ * Wiederholbar: eine vorhandene Indexzeile (Schlüssel P<nr>) bleibt, die Archivdatei wird gleich neu geschrieben.
+ */
+export async function planArchivieren($: EngineInterface) {
+  const o = await ablageOrt($)
+  if (o === null) return
+  const fertige = (await plaeneLesen($)).filter(d => d.plan.zustand === 'erledigt' || d.plan.zustand === 'abgebrochen')
+  if (fertige.length === 0) return
+  const windows = await windowsHost($)
+  await mitSperre($, async () => {
+    for (const d0 of await plaeneLesen($)) {
+      if (d0.plan.zustand !== 'erledigt' && d0.plan.zustand !== 'abgebrochen') continue
+      const text = await $.fs.read(d0.pfad).then(t => String(t)).catch(() => '')
+      if (text === '') continue
+      const ziel = `${o.ordner}/archiv/plaene/${d0.name}`
+      await schreiben($, ziel, text).catch(() => undefined)
+      if ((await $.fs.read(ziel).then(t => String(t)).catch(() => null)) !== text) {
+        $.ui.log(`offene-punkte: ${d0.name} nicht archiviert (Zurücklesen weicht ab)`)
+        continue
+      }
+      const ende = d0.geaendert > 0 ? d0.geaendert : await $.clock.now()
+      const ok = await indexOhneSperre($, o.ordner, [{ jahr: new Date(ende).getFullYear(), zeile: planIndexZeile(d0.plan, ende, d0.name) }])
+      if (!ok) continue
+      await $.process.run(befehlEntfernen([d0.pfad], windows)).catch(fehler => $.ui.log(`offene-punkte: ${d0.pfad} nicht entfernt (${String(fehler)})`))
+    }
+  })
 }
 
 /** 14 Tage ohne Änderung: ein normaler Punkt an den Nutzer, einmal (der Plan trägt „gemeldet“). */
@@ -297,4 +335,86 @@ export function lebenPlanen($: EngineInterface) {
   z.lebenTakt = $.clock.after(60_000, () => {
     void lebenszeichen($).catch(() => undefined).finally(() => lebenPlanen($))
   })
+}
+
+/** Nach einer Planänderung: Statuszeile und offen.json (Feld plaene) frisch - außerhalb der Sperre, speichern sperrt selbst. */
+async function planAnzeigeNeu($: EngineInterface) {
+  await speichern($, false).catch(() => undefined)
+  await zeigeStatus($).catch(() => undefined)
+}
+
+/** `/offen plan ...`: Liste, Schritte, Zustand, Korrektur von Hand - alles unter der Sperre, die Datei ist der Stand. */
+export async function planBefehl($: EngineInterface, k: Kommando): Promise<string> {
+  const o = await ablageOrt($)
+  if (o === null) return 'Kein Ablageort für Pläne.'
+  if (k.art === 'plan-liste') {
+    const [dateien, kx] = [await plaeneLesen($), await planKontextBauen($)]
+    return planListeText(dateien.map(d => d.plan), kx)
+  }
+  if (k.art !== 'plan-zeigen' && k.art !== 'plan-weiter' && k.art !== 'plan-zustand' && k.art !== 'plan-schritt') return 'Kein Plan-Befehl.'
+  const nr = k.plan
+  if (k.art === 'plan-zeigen' || k.art === 'plan-weiter') {
+    const d = (await plaeneLesen($)).find(x => x.plan.nr === nr)
+    if (d === undefined) return `P${nr} gibt es nicht.`
+    const kx = await planKontextBauen($)
+    if (k.art === 'plan-zeigen') return planDetailText(d.plan, kx)
+    if (d.plan.zustand !== 'aktiv') return `P${nr} ist ${d.plan.zustand} – erst /offen plan ${nr} aktiv.`
+    if (!naechsterOderVerwaist(d.plan, kx)) return `P${nr} hat keinen freien Schritt (alle zu, in Arbeit bei anderen oder wartend).`
+    // Wie /offen klären: ein Maschinen-Turn, in dem nur Marken zählen.
+    z.eingabeArt = 'maschine'
+    const text = planWeiterBitte(d.plan, kx)
+    $.clock.after(0, () => {
+      void $.prompt.submit({ text, asUser: true }).catch(fehler => $.ui.log(`offene-punkte: Plan-Bitte nicht gesendet (${String(fehler)})`))
+    })
+    return `Die Bitte, P${nr} weiterzuführen, geht an Claude.`
+  }
+  let antwort = ''
+  const abgeschlossen: Plan[] = []
+  await mitSperre($, async () => {
+    const d = (await plaeneLesen($)).find(x => x.plan.nr === nr)
+    if (d === undefined) {
+      antwort = `P${nr} gibt es nicht.`
+      return
+    }
+    const kx = await planKontextBauen($)
+    if (k.art === 'plan-zustand') {
+      const r = planZustandHand(d.plan, k.tun, k.text)
+      antwort = r.antwort
+      if (r.ok) await planSchreiben($, d, r.plan)
+    } else {
+      const r = schrittHand(d.plan, k.schritt, k.tun, k.text, kx)
+      antwort = r.antwort
+      if (r.ok) {
+        await planSchreiben($, d, r.plan)
+        if (r.abgeschlossen === true) abgeschlossen.push(r.plan)
+      }
+    }
+    z.planAktiv = hatAktivenPlan((await plaeneLesen($)).map(x => x.plan))
+  })
+  await abschlussMelden($, abgeschlossen)
+  await planArchivieren($)
+  await planAnzeigeNeu($)
+  return antwort
+}
+
+const naechsterOderVerwaist = (p: Plan, k: PlanKontext): boolean =>
+  naechsterSchritt(p) !== undefined || p.schritte.some(s => wirksam(s, k) === 'verwaist')
+
+/** Die Kurzfassung der Pläne für offen.json (Feld `plaene`) und die Statuszeile; nur aktive und ruhende. */
+export async function plaeneKurz($: EngineInterface): Promise<{ kurz: PlanKurzFassung[]; status: string; zeilen: string[] }> {
+  const [dateien, kx] = [await plaeneLesen($), await planKontextBauen($)]
+  const laufend = dateien.map(d => d.plan).filter(p => p.zustand === 'aktiv' || p.zustand === 'ruht')
+  return { kurz: laufend.map(p => planKurzFassung(p, kx)), status: planStatusText(laufend), zeilen: laufend.map(p => planAnzeigeZeile(p, kx)) }
+}
+
+/** Der Bestand: Index aus den vorhandenen antworten-*.md (Tage und Monate) aufbauen - ohne Haiku, beliebig oft. */
+export async function archivIndexAufbauen($: EngineInterface): Promise<string> {
+  const o = await ablageOrt($)
+  if (o === null) return 'Kein Ablageort.'
+  const namen = (await $.fs.list(o.ordner).catch(() => [])).filter(e => e.kind === 'file' && /^antworten-\d{4}-\d{2}(-\d{2})?\.md$/.test(e.name)).map(e => e.name).sort()
+  const zeilen: { jahr: string; zeile: string }[] = []
+  for (const n of namen) zeilen.push(...indexAusVerlauf(n, await $.fs.read(`${o.ordner}/${n}`).then(t => String(t)).catch(() => '')))
+  if (zeilen.length === 0) return 'Keine Verlaufsdateien mit nummerierten Punkten gefunden.'
+  const ok = await mitSperre($, () => indexOhneSperre($, o.ordner, zeilen))
+  return ok ? `Index aus ${namen.length} Verlaufsdateien: ${zeilen.length} Einträge geprüft, fehlende ergänzt (archiv/index-JJJJ.md).` : 'Index nicht vollständig geschrieben (siehe Log).'
 }

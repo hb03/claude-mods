@@ -86,6 +86,14 @@ export type Kommando =
   | { art: 'gedanken' }
   | { art: 'gedanken-pruefen' }
   | { art: 'gedanke'; nummer: number; tun: 'senden' | 'interview' | 'punkt' | 'erledigt' | 'weg'; text: string }
+  /** Pläne: Liste, Schritte eines Plans, weiterführen lassen, Zustand ändern, Schritt von Hand setzen. */
+  | { art: 'plan-liste' }
+  | { art: 'plan-zeigen'; plan: number }
+  | { art: 'plan-weiter'; plan: number }
+  | { art: 'plan-zustand'; plan: number; tun: 'ruht' | 'aktiv' | 'abbrechen'; text: string }
+  | { art: 'plan-schritt'; plan: number; schritt: number; tun: 'erledigt' | 'offen' | 'entfaellt'; text: string }
+  /** Einmalig und wiederholbar: den Archiv-Index aus den vorhandenen antworten-*.md aufbauen. */
+  | { art: 'archiv-index' }
   | { art: 'fehler'; text: string }
   | { art: 'neu'; text: string }
   /** Alle offenen Punkte dieser Sitzung auf einmal schließen (claude-web, Aufräumen). */
@@ -94,6 +102,30 @@ export type Kommando =
   | { art: 'punkt'; nummer: number; tun: 'optionen'; optionen: number[] }
   /** Freie Antwort auf einen Punkt: schließt ihn und geht sofort an Claude. */
   | { art: 'punkt'; nummer: number; tun: 'antwort'; text: string }
+
+const PLAN_HILFE = 'Verwendung: /offen plan · /offen plan <Nr> · /offen plan <Nr> weiter|ruht|aktiv|abbrechen [Grund] · /offen plan <Nr> schritt <n> erledigt|offen|entfällt [Text]'
+
+/** „plan“, „plan 7“, „plan 7 weiter“, „plan 7 ruht|aktiv|abbrechen [Grund]“, „plan 7 schritt 3 erledigt|offen|entfällt [Text]“. */
+function planKommando(a: string): Kommando | null {
+  if (!/^plan(?:\s|$)/i.test(a)) return null
+  const rest = a.replace(/^plan\s*/i, '')
+  if (rest === '') return { art: 'plan-liste' }
+  const nr = /^P?(\d+)(?:\s+([\s\S]*))?$/i.exec(rest)
+  if (nr === null) return { art: 'fehler', text: PLAN_HILFE }
+  const plan = Number(nr[1])
+  const tail = (nr[2] ?? '').trim()
+  if (tail === '') return { art: 'plan-zeigen', plan }
+  const schritt = /^schritt\s+(?:P?\d+\.)?(\d+)\s+(erledigt|offen|entf(?:ä|ae)llt)(?:\s+([\s\S]*))?$/i.exec(tail)
+  if (schritt !== null) {
+    const w = (schritt[2] ?? '').toLowerCase()
+    return { art: 'plan-schritt', plan, schritt: Number(schritt[1]), tun: w === 'erledigt' ? 'erledigt' : w === 'offen' ? 'offen' : 'entfaellt', text: (schritt[3] ?? '').trim() }
+  }
+  const tun = /^(weiter|ruht|aktiv|abbrechen)(?:\s+([\s\S]*))?$/i.exec(tail)
+  if (tun === null) return { art: 'fehler', text: PLAN_HILFE }
+  const wort = (tun[1] ?? '').toLowerCase()
+  if (wort === 'weiter') return { art: 'plan-weiter', plan }
+  return { art: 'plan-zustand', plan, tun: wort as 'ruht' | 'aktiv' | 'abbrechen', text: (tun[2] ?? '').trim() }
+}
 
 const ZEITWORT: Record<string, Ruhezeit> = { sitzung: 'sitzung', morgen: 'morgen', drei: 'drei', woche: 'woche' }
 
@@ -104,6 +136,9 @@ export function kommando(args: string): Kommando {
     const text = (neu[1] ?? '').trim()
     return text === '' ? { art: 'fehler', text: 'Verwendung: /offen neu <Text>' } : { art: 'neu', text }
   }
+  const plan = planKommando(args.trim())
+  if (plan !== null) return plan
+  if (/^archiv\s+index$/i.test(args.trim())) return { art: 'archiv-index' }
   const gedanke = /^gedanke\s+G?(\d+)\s+(senden|interview|punkt|erledigt|weg)(?:\s+([\s\S]*))?$/i.exec(args.trim())
   if (gedanke !== null) {
     return { art: 'gedanke', nummer: Number(gedanke[1]), tun: (gedanke[2] ?? '').toLowerCase() as 'senden' | 'interview' | 'punkt' | 'erledigt' | 'weg', text: (gedanke[3] ?? '').trim() }
@@ -176,7 +211,7 @@ export function kurzNummern(args: string): number[] | null {
 
 const BEFEHLSWORT = /^(erledigt|fertig|weg|verwerfen|später|spaeter|aktuell)(\s|$)/i
 
-const HILFE = 'Verwendung: /offen · /offen <Nr> erledigt|weg|später|aktuell · /offen <Nr> später sitzung|morgen|drei|woche · /offen <Nr> a|b|c|d (Antwort wählen, bei Mehrfachauswahl auch "a c") · /offen <Nr> <Text> oder /offen <Nr> antwort <Text> (freie Antwort, geht sofort) · /offen alle weg|erledigt [Grund] · /offen klären [alle] · /offen überblick · /offen übergabe [nur] · /offen übergaben · /offen übergabe <Nr> · /offen neu <Text> · /offen gedanke <Text> · /offen gedanken [prüfen] · /offen gedanke <Nr> senden|interview|punkt|erledigt|weg · /offen senden (gesammelte Antworten jetzt) · /offen leeren'
+const HILFE = 'Verwendung: /offen · /offen <Nr> erledigt|weg|später|aktuell · /offen <Nr> später sitzung|morgen|drei|woche · /offen <Nr> a|b|c|d (Antwort wählen, bei Mehrfachauswahl auch "a c") · /offen <Nr> <Text> oder /offen <Nr> antwort <Text> (freie Antwort, geht sofort) · /offen alle weg|erledigt [Grund] · /offen klären [alle] · /offen überblick · /offen übergabe [nur] · /offen übergaben · /offen übergabe <Nr> · /offen neu <Text> · /offen gedanke <Text> · /offen gedanken [prüfen] · /offen gedanke <Nr> senden|interview|punkt|erledigt|weg · /offen plan [<Nr> [weiter|ruht|aktiv|abbrechen|schritt <n> erledigt|offen|entfällt]] · /offen archiv index · /offen senden (gesammelte Antworten jetzt) · /offen leeren'
 
 /**
  * Die Bitte, die /offen klären an Claude schickt. Beginnt mit „Automatische Klärung“, damit der

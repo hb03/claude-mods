@@ -25,7 +25,7 @@ import {
   versionPruefen, zaehlerLaden, zeigeStatus,
 } from './dateien'
 import { abgleich, abgleichPlanen, auswerten, ueberblickErneuern } from './haiku'
-import { lebenPlanen, planEingang, planEinspielen, planPruefen, planPunkteFrei, planSitzungWechsel } from './plaene'
+import { lebenPlanen, plaeneKurz, planEingang, planEinspielen, planPruefen, planPunkteFrei, planSitzungWechsel } from './plaene'
 import {
   aufnehmen, eingangLesen, eingangPlanen, gedankenDatei, gedankeTun, gedankeVermerken, offenKommando, punkteEintragen, startKontext,
   uebergabeAnkuendigen, wiederOeffnen,
@@ -44,6 +44,7 @@ const spaeterA = atom({ plugin: 'offene-punkte', key: 'spaeter' } as const, '')
 const warnungenAusA = atom({ plugin: 'offene-punkte', key: 'warnungenAus' } as const, [])
 const abschickenA = atom({ plugin: 'offene-punkte', key: 'abschicken' } as const, { sekunden: 0, inEingabe: false })
 const gedankenStandA = atom({ plugin: 'offene-punkte', key: 'gedankenStand' } as const, 0)
+const planStandA = atom({ plugin: 'offene-punkte', key: 'planStand' } as const, 0)
 const warnungenA = atom({ plugin: 'kontext-anzeige', key: 'warnungen' } as const, [] as Warnung[])
 
 export const register: Register = (on, options) => {
@@ -80,6 +81,8 @@ export const register: Register = (on, options) => {
   z.planGeprueft = new Map()
   z.lebenTakt = null
   z.beiGeschlossen = null
+  z.planQuelle = null
+  z.planStatus = ''
 
   on('session.start', async ($, e, next) => {
     // Ohne Menschen davor (claude -p, SDK) bleibt der Mod still: kein Werkzeug, kein Hinweis, kein Haiku -
@@ -103,6 +106,8 @@ export const register: Register = (on, options) => {
     await lebenszeichen($).catch(() => undefined)
     if (!z.interaktiv) lebenPlanen($)
     z.beiGeschlossen = zu => planPunkteFrei($, zu)
+    z.planQuelle = () => plaeneKurz($)
+    await plaeneKurz($).then(a => { z.planStatus = a.status }).catch(() => undefined)
     await laden($).catch(fehler => $.ui.log(`offene-punkte: Laden fehlgeschlagen (${String(fehler)})`))
     // Neu ist die Unterhaltung nur ohne Verlauf: ein Neuladen des Mods mitten in der Sitzung oder
     // --continue bekommen keine Uebergabe (die alte Unterhaltung kennt ihren Stand ja).
@@ -446,11 +451,13 @@ export const register: Register = (on, options) => {
     const auto = autoErledigt(await read($, punkteA), await $.clock.now())
     const autoText = auto.length === 0 ? '' : `\n\nAutomatisch erledigt (${auto.length}, /offen <Nr> aktuell öffnet wieder):\n` + auto
       .map(p => `🤖 ${p.nr ?? '?'}. ${p.titel} – ${p.auto?.grund}`).join('\n')
+    const planZeilen = (await plaeneKurz($).catch(() => ({ zeilen: [] as string[] }))).zeilen
+    const planText = planZeilen.length === 0 ? '' : `\n\nPläne (${planZeilen.length}, /offen plan <Nr> zeigt die Schritte):\n${planZeilen.join('\n')}`
     const gedanken = ((await gedankenDatei($))?.d.gedanken ?? []).filter(x => gedankeZustand(x) !== 'verarbeitet')
     const gedankenAbschnitt = gedanken.length === 0 ? '' : `\n\nGedanken (${gedanken.length}, /offen gedanke <Nr> senden|interview|punkt):\n` + gedanken
       .map(x => `💭 G${x.nr} · ${x.vermerk}: ${gedankeKurz(x, 100)}`).join('\n')
     return {
-      text: kopfzeile + aktivText + ruhendText + autoText + gedankenAbschnitt + `\n\n/offen <Nr> a|b|c|d wählt eine Antwort · /offen <Nr> antwort <Text> · /offen <Nr> erledigt|weg|später [sitzung|morgen|drei|woche] · /offen alle weg|erledigt · /offen klären [alle] · /offen neu <Text> · /offen gedanke <Text>${fuss}`,
+      text: kopfzeile + aktivText + ruhendText + autoText + planText + gedankenAbschnitt + `\n\n/offen <Nr> a|b|c|d wählt eine Antwort · /offen <Nr> antwort <Text> · /offen <Nr> erledigt|weg|später [sitzung|morgen|drei|woche] · /offen alle weg|erledigt · /offen klären [alle] · /offen neu <Text> · /offen gedanke <Text>${fuss}`,
     }
   })
 
@@ -566,6 +573,8 @@ export const register: Register = (on, options) => {
     const fertig = zuletztFertig(punkte)
     // Gedanken aus der Datei; der Stand-Zaehler sorgt dafuer, dass das Pane nach einer Aenderung neu zeichnet.
     await read($, gedankenStandA)
+    await read($, planStandA)
+    const plaene = (await plaeneKurz($).catch(() => ({ zeilen: [] as string[] }))).zeilen
     const gedanken = ((await gedankenDatei($))?.d.gedanken ?? []).filter(x => gedankeZustand(x) !== 'verarbeitet')
 
     return (
@@ -593,6 +602,8 @@ export const register: Register = (on, options) => {
               : wahl($, els, e.surface, `liste-${p.id}`, p, eigene, spaeter)}
           </Box>
         ))}
+        {plaene.length > 0 && <Text key="plaene-kopf" dimColor>— Pläne ({plaene.length}) —</Text>}
+        {plaene.map((zeile, i) => <Text key={`plan-${i}`} wrap="wrap">{zeile}</Text>)}
         {gedanken.length > 0 && <Text key="gedanken-kopf" dimColor>— Gedanken ({gedanken.length}) —</Text>}
         {gedanken.map(x => (
           <Box key={`g-${x.nr}`} flexDirection="row" flexWrap="wrap">

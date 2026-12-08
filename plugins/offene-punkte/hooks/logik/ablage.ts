@@ -43,11 +43,13 @@ export const zuletztFertig = (punkte: readonly Punkt[], n = 8): Punkt[] =>
   punkte.filter(p => p.status !== 'offen').sort((x, y) => (y.geaendert ?? y.erstellt) - (x.geaendert ?? x.erstellt)).slice(0, n)
 
 /** Die Daten für die nächste Sitzung und für claude-web (offen.json) - mit Fassung und Zeitpunkt des Schreibens. */
-export const ablageDaten = (a: Ablage, jetzt: number, installiert = ''): string =>
+export const ablageDaten = (a: Ablage, jetzt: number, installiert = '', plaene: readonly object[] = []): string =>
   JSON.stringify({
     punkte: a.punkte, ueberblick: a.ueberblick, hoechsteNr: Math.max(a.hoechsteNr ?? 0, hoechsteNr(a.punkte)),
     ...(a.geschlossen !== undefined && Object.keys(a.geschlossen).length > 0 ? { geschlossen: a.geschlossen } : {}),
     version: laufend, stand: jetzt,
+    // Pläne: nur Kurzfassung für claude-web, abgeleitet aus plaene/*.md und nie zurückgelesen.
+    ...(plaene.length > 0 ? { plaene } : {}),
     // Die installierte Fassung, wenn sie von der laufenden abweicht: die Sitzung braucht einen Neustart.
     ...(installiert !== '' && installiert !== laufend ? { installiert } : {}),
   })

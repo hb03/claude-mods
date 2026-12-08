@@ -52,6 +52,8 @@ export type Plan = {
   grund?: string
   /** Wann der Nutzer wegen 14 Tagen ohne Änderung gefragt wurde (einmal). */
   gemeldet?: number
+  /** Wann der Plan angelegt wurde (für den Archiv-Index). */
+  angelegt?: number
   schritte: Schritt[]
 }
 
@@ -113,12 +115,12 @@ export function planLesen(text: string, jahr = new Date().getFullYear()): Plan |
       }
       continue
     }
-    const feld = /^(ziel|bezug|details|grund|gemeldet):[ \t]*(.*)$/i.exec(zeile)
+    const feld = /^(ziel|bezug|details|grund|gemeldet|angelegt):[ \t]*(.*)$/i.exec(zeile)
     if (feld !== null) {
       const name = (feld[1] ?? '').toLowerCase()
       const wert = (feld[2] ?? '').trim()
-      if (name === 'gemeldet') {
-        if (/^\d+$/.test(wert)) plan.gemeldet = Number(wert)
+      if (name === 'gemeldet' || name === 'angelegt') {
+        if (/^\d+$/.test(wert)) plan[name] = Number(wert)
       } else if (name === 'ziel' || name === 'bezug' || name === 'details') plan[name as 'ziel' | 'bezug' | 'details'] = wert
       else plan.grund = wert
       continue
@@ -171,6 +173,7 @@ export function planText(p: Plan): string {
   if (p.bezug !== '') kopf.push(`bezug: ${p.bezug}`)
   if (p.details !== '') kopf.push(`details: ${p.details}`)
   if (p.grund !== undefined && p.grund !== '') kopf.push(`grund: ${p.grund}`)
+  if (p.angelegt !== undefined) kopf.push(`angelegt: ${p.angelegt}`)
   if (p.gemeldet !== undefined) kopf.push(`gemeldet: ${p.gemeldet}`)
   return `${[...kopf, ...p.schritte.map(schrittZeile)].join('\n')}\n`
 }
@@ -494,7 +497,7 @@ export function blockAnwenden(b: PlanBlock, bestehende: readonly Plan[], k: Plan
     const doppelt = bestehende.find(p => (p.zustand === 'aktiv' || p.zustand === 'ruht') && titelSchluessel(p.titel) === titelSchluessel(b.titel))
     if (doppelt !== undefined) return nein(`P${doppelt.nr} „${doppelt.titel}“ gibt es schon – ändern mit „# P${doppelt.nr} Titel“`)
     const plan: Plan = {
-      nr, titel: b.titel, zustand: 'aktiv', ziel: b.ziel ?? '', bezug: b.bezug ?? '', details: b.details ?? '',
+      nr, titel: b.titel, zustand: 'aktiv', angelegt: k.jetzt, ziel: b.ziel ?? '', bezug: b.bezug ?? '', details: b.details ?? '',
       schritte: schritte.map(s => ({ nr: s.nr, text: s.text, nach: s.nach, zustand: s.wartet !== undefined ? 'blockiert' as const : 'offen' as const, ...(s.wartet !== undefined ? { wartet: s.wartet } : {}) })),
     }
     const n = naechsterSchritt(plan)
@@ -816,4 +819,119 @@ export function abgleichVermerken(plan: Plan, schritt: number, kuerzel: string):
 export function sitzungUebertragen(plan: Plan, alt: string, neu: string): Plan | null {
   if (alt === '' || alt === neu || !plan.schritte.some(s => s.sitzung === alt)) return null
   return { ...plan, schritte: plan.schritte.map(s => (s.sitzung === alt ? { ...s, sitzung: neu } : s)) }
+}
+
+// ───────────────────────── Befehle von Hand, Anzeige, Statuszeile ─────────────────────────
+
+/** Kurzfassung für offen.json (Feld „plaene“, wird nie zurückgelesen). */
+export type PlanKurzFassung = { nr: number; titel: string; zustand: PlanZustand; fertig: number; gesamt: number; dran: string }
+
+const fertigZahl = (p: Plan): number => p.schritte.filter(zu).length
+
+/** Der Schritt, der „dran“ ist: eigener in Arbeit, sonst verwaister, sonst der nächste freie, sonst einer bei anderen. */
+function dranSchritt(p: Plan, k: PlanKontext): { s: Schritt; wer: string } | undefined {
+  const eigen = p.schritte.find(s => s.zustand === 'inArbeit' && s.sitzung === k.sitzung)
+  if (eigen !== undefined) return { s: eigen, wer: 'du' }
+  const verwaist = p.schritte.find(s => wirksam(s, k) === 'verwaist')
+  if (verwaist !== undefined) return { s: verwaist, wer: 'verwaist' }
+  const frei1 = naechsterSchritt(p)
+  if (frei1 !== undefined) return { s: frei1, wer: 'frei' }
+  const fremd = p.schritte.find(s => fremdLebend(s, k))
+  return fremd !== undefined ? { s: fremd, wer: `Sitzung ${sitzungKurz(fremd.sitzung ?? '')}` } : undefined
+}
+
+export function planKurzFassung(p: Plan, k: PlanKontext): PlanKurzFassung {
+  const d = dranSchritt(p, k)
+  return { nr: p.nr, titel: p.titel, zustand: p.zustand, fertig: fertigZahl(p), gesamt: p.schritte.length, dran: d !== undefined ? `P${p.nr}.${d.s.nr} ${planKurz(d.s.text, 60)}` : '' }
+}
+
+/** Eine Zeile je Plan für /offen und das Pane: Fortschritt, Zustand, dran mit Bearbeiter. */
+export function planAnzeigeZeile(p: Plan, k: PlanKontext): string {
+  const d = dranSchritt(p, k)
+  const dran = p.zustand === 'aktiv' || p.zustand === 'ruht' ? (d !== undefined ? ` · dran: P${p.nr}.${d.s.nr} ${planKurz(d.s.text, 50)} (${d.wer})` : ' · nichts frei') : ''
+  return `P${p.nr} ${planKurz(p.titel, 40)} ${fertigZahl(p)}/${p.schritte.length} · ${p.zustand}${dran}`
+}
+
+/** Statuszeilen-Teil: „P7 1/4 · P8 0/3“, höchstens zwei aktive Pläne; leer ohne aktiven Plan. */
+export function planStatusText(plaene: readonly Plan[]): string {
+  const aktiv = plaene.filter(p => p.zustand === 'aktiv' && p.schritte.some(s => !zu(s))).sort((a, b) => a.nr - b.nr)
+  if (aktiv.length === 0) return ''
+  const rest = aktiv.length - 2
+  return `${aktiv.slice(0, 2).map(p => `P${p.nr} ${fertigZahl(p)}/${p.schritte.length}`).join(' · ')}${rest > 0 ? ` +${rest}` : ''}`
+}
+
+const SCHRITT_ZEICHEN: Record<SchrittZustand, string> = { offen: '○', inArbeit: '▶', erledigt: '✓', blockiert: '⏸', entfaellt: '✗', verwaist: '?' }
+
+/** /offen plan 7: alle Schritte mit Zustand, Beleg, Bearbeiter und Stand. */
+export function planDetailText(p: Plan, k: PlanKontext): string {
+  const kopf = [`P${p.nr} ${p.titel} · ${p.zustand} · ${fertigZahl(p)}/${p.schritte.length}`, p.ziel !== '' ? `Ziel: ${p.ziel}` : '', p.bezug !== '' ? `Bezug: ${p.bezug}` : '', p.details !== '' ? `Details: ${p.details}` : '', p.grund !== undefined && p.grund !== '' ? `Grund: ${p.grund}` : '']
+  const zeilen = p.schritte.map(s => {
+    const z = wirksam(s, k)
+    const wer = z === 'inArbeit' ? ` (${s.sitzung === k.sitzung ? 'du' : `Sitzung ${sitzungKurz(s.sitzung ?? '')}`}${s.seit !== undefined ? ` seit ${uhrzeit(s.seit)}` : ''})`
+      : z === 'verwaist' ? ` (verwaist, zuletzt Sitzung ${sitzungKurz(s.sitzung ?? '')})`
+        : z === 'blockiert' ? ` (wartet auf #${s.wartet ?? '?'})` : z === 'erledigt' ? ` (${s.beleg ?? ''}${s.am !== undefined ? `, ${s.am}` : ''})` : z === 'entfaellt' ? ` (${s.grund ?? ''})` : s.nach.length > 0 ? ` (nach ${s.nach.join(', ')})` : ''
+    return `${SCHRITT_ZEICHEN[z]} P${p.nr}.${s.nr} ${s.text}${wer}${(s.stand ?? '') !== '' && z !== 'erledigt' ? ` – Stand: ${s.stand}` : ''}`
+  })
+  return [...kopf.filter(t => t !== ''), ...zeilen].join('\n')
+}
+
+/** /offen plan: alle Pläne im Ordner, eine Zeile je Plan. */
+export function planListeText(plaene: readonly Plan[], k: PlanKontext): string {
+  if (plaene.length === 0) return 'Keine Pläne – Claude legt sie als ```plan-Block an (Skill offene-punkte:plan).'
+  return `Pläne (${plaene.length}):\n${plaene.map(p => planAnzeigeZeile(p, k)).join('\n')}\n\n/offen plan <Nr> zeigt die Schritte · /offen plan <Nr> weiter|ruht|aktiv|abbrechen [Grund] · /offen plan <Nr> schritt <n> erledigt|offen|entfällt [Text]`
+}
+
+/** „/offen plan 7 weiter“: die Bitte an Claude (eine Maschinen-Eingabe wie die Klärung - nur Marken zählen). */
+export function planWeiterBitte(p: Plan, k: PlanKontext): string {
+  const n = naechsterSchritt(p)
+  const verwaist = p.schritte.filter(s => wirksam(s, k) === 'verwaist')
+  const was = n !== undefined ? `den nächsten freien Schritt P${p.nr}.${n.nr} „${planKurz(n.text, 60)}“` : `den verwaisten Schritt P${p.nr}.${verwaist[0]?.nr ?? '?'}`
+  const vorsicht = n === undefined ? ' Prüfe vorher mit git status und log, was davon schon im Arbeitsordner liegt.' : ''
+  return `Automatische Klärung der Planschritte: Der Nutzer bittet, P${p.nr} „${p.titel}“ weiterzuführen. Nimm ${was} mit „schritt begonnen: P${p.nr}.${n?.nr ?? verwaist[0]?.nr ?? 1}“ auf und arbeite ihn ab.${vorsicht}`
+}
+
+/** Plan-Zustand von Hand: ruht, aktiv, abbrechen. */
+export function planZustandHand(plan: Plan, tun: 'ruht' | 'aktiv' | 'abbrechen', text: string): { plan: Plan; ok: boolean; antwort: string } {
+  const nein = (grund: string) => ({ plan, ok: false, antwort: `P${plan.nr}: ${grund}.` })
+  if (tun === 'abbrechen') {
+    if (plan.zustand === 'abgebrochen') return nein('schon abgebrochen')
+    if (plan.zustand === 'erledigt') return nein('schon abgeschlossen')
+    return { plan: { ...plan, zustand: 'abgebrochen', grund: planKurz(text !== '' ? text : 'vom Nutzer abgebrochen', PLAN_STAND_MAX) }, ok: true, antwort: `P${plan.nr} abgebrochen.` }
+  }
+  if (tun === 'ruht') {
+    if (plan.zustand !== 'aktiv') return nein(`ist ${plan.zustand}, nicht aktiv`)
+    return { plan: { ...plan, zustand: 'ruht' }, ok: true, antwort: `P${plan.nr} ruht.` }
+  }
+  if (plan.zustand === 'aktiv') return nein('ist schon aktiv')
+  if (plan.schritte.every(zu)) return nein('hat keinen offenen Schritt mehr')
+  const { grund: _g, ...rest } = plan
+  return { plan: { ...rest, zustand: 'aktiv' }, ok: true, antwort: `P${plan.nr} ist wieder aktiv.` }
+}
+
+/**
+ * Korrektur von Hand durch den Nutzer: ohne Beleg-Pflicht (Beleg „von Hand“), auch an fremden und verwaisten Schritten.
+ * Ein erledigter Plan, dessen Schritt wieder aufgemacht wird, ist wieder aktiv; sind alle zu, schließt er sich.
+ */
+export function schrittHand(plan: Plan, nr: number, tun: 'erledigt' | 'offen' | 'entfaellt', text: string, k: PlanKontext): Uebergang {
+  const s = plan.schritte.find(x => x.nr === nr)
+  const id = `P${plan.nr}.${nr}`
+  if (s === undefined) return { plan, ok: false, antwort: `${id} gibt es nicht (P${plan.nr} hat die Schritte 1–${plan.schritte.length}).` }
+  const frisch = ohneBearbeiter(s)
+  delete frisch.wartet
+  let neu: Schritt
+  if (tun === 'erledigt') {
+    delete frisch.stand
+    neu = { ...frisch, zustand: 'erledigt', beleg: text !== '' ? `von Hand: ${planKurz(text, 80)}` : 'von Hand', am: tagKurz(k.jetzt) }
+  } else if (tun === 'entfaellt') neu = { ...frisch, zustand: 'entfaellt', grund: planKurz(text !== '' ? text : 'von Hand', PLAN_STAND_MAX) }
+  else {
+    delete frisch.beleg
+    delete frisch.am
+    delete frisch.grund
+    neu = { ...frisch, zustand: 'offen' }
+  }
+  let p = ersetzen(plan, neu)
+  if (tun === 'offen' && (p.zustand === 'erledigt')) p = { ...p, zustand: 'aktiv' }
+  p = abschlussPruefen(p)
+  const was = tun === 'erledigt' ? 'erledigt (von Hand)' : tun === 'entfaellt' ? 'entfällt' : 'wieder offen'
+  return { plan: p, ok: true, abgeschlossen: p.zustand === 'erledigt' && plan.zustand !== 'erledigt', antwort: `${id} ${was}${p.zustand === 'erledigt' && plan.zustand !== 'erledigt' ? ` – damit ist P${plan.nr} abgeschlossen` : ''}.` }
 }
