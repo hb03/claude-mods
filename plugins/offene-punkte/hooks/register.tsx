@@ -12,8 +12,8 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 import type { Punkt, Warnung } from '../types'
 import {
-  BUDGET_GRENZE, HINWEIS_BLOCK, UEBERBLICK_NACH, ZUSAMMENFASSUNG, abschliessen, altern, antwortIn, ausstehende, autoErledigt, beiClaudeFertig,
-  blockLesen, eingetippteAntworten, fragbar, fremd, gedankeKurz, gedankenMarken, gedankeZustand, insInterview, interviewNummer, istMaschinenEingabe,
+  BUDGET_GRENZE, HINWEIS_BLOCK, PLAN_HINWEIS, UEBERBLICK_NACH, ZUSAMMENFASSUNG, abschliessen, altern, antwortIn, ausstehende, autoErledigt, beiClaudeFertig,
+  blockLesen, eingetippteAntworten, fragbar, fremd, gedankeKurz, gedankenMarken, gedankeZustand, hatPlanEingang, insInterview, interviewNummer, istMaschinenEingabe,
   istVeraltet, kontextZeile, kurzNummern, listeFuerClaude, markenHinweis, markenOhneTreffer, mitCompact, nachfassen, nummerieren, offene,
   perMarkeSchliessen, ruheVermerk, ruht, sammelText, schlussMarken, uebernehmen, vermerk, zuletztFertig, zuruecknehmen, zuZeigen,
 } from './logik'
@@ -25,6 +25,7 @@ import {
   versionPruefen, zaehlerLaden, zeigeStatus,
 } from './dateien'
 import { abgleich, abgleichPlanen, auswerten, ueberblickErneuern } from './haiku'
+import { lebenPlanen, planEingang, planEinspielen, planPruefen, planPunkteFrei, planSitzungWechsel } from './plaene'
 import {
   aufnehmen, eingangLesen, eingangPlanen, gedankenDatei, gedankeTun, gedankeVermerken, offenKommando, punkteEintragen, startKontext,
   uebergabeAnkuendigen, wiederOeffnen,
@@ -72,6 +73,13 @@ export const register: Register = (on, options) => {
   z.dateiStand = 0
   z.istWindows = null
   z.lebtGeschrieben = 0
+  z.planKennt = ''
+  z.planAktiv = false
+  z.planGitSeit = 0
+  z.planLaeuft = false
+  z.planGeprueft = new Map()
+  z.lebenTakt = null
+  z.beiGeschlossen = null
 
   on('session.start', async ($, e, next) => {
     // Ohne Menschen davor (claude -p, SDK) bleibt der Mod still: kein Werkzeug, kein Hinweis, kein Haiku -
@@ -91,7 +99,10 @@ export const register: Register = (on, options) => {
     await update($, prueftA, () => false)
     z.sitzung = await $.session.id().catch(() => '')
     await versionPruefen($).catch(() => undefined)
-    if (z.interaktiv) await lebenszeichen($).catch(() => undefined)
+    // Auch ohne Menschen davor (claude -p, --bg): sonst gaelten Planschritte dieser Sitzung nach fuenf Minuten als verwaist.
+    await lebenszeichen($).catch(() => undefined)
+    if (!z.interaktiv) lebenPlanen($)
+    z.beiGeschlossen = zu => planPunkteFrei($, zu)
     await laden($).catch(fehler => $.ui.log(`offene-punkte: Laden fehlgeschlagen (${String(fehler)})`))
     // Neu ist die Unterhaltung nur ohne Verlauf: ein Neuladen des Mods mitten in der Sitzung oder
     // --continue bekommen keine Uebergabe (die alte Unterhaltung kennt ihren Stand ja).
@@ -101,6 +112,7 @@ export const register: Register = (on, options) => {
       if (z.frisch) await uebergabeAnkuendigen($).catch(() => undefined)
     }
     $.clock.after(0, () => {
+      void planPruefen($, 'start').catch(fehler => $.ui.log(`offene-punkte: Pläne (${String(fehler)})`))
       void verlaufAufraeumen($).catch(fehler => $.ui.log(`offene-punkte: Verlauf nicht aufgeräumt (${String(fehler)})`))
       void resteAufraeumen($).catch(fehler => $.ui.log(`offene-punkte: Reste nicht aufgeräumt (${String(fehler)})`))
     })
@@ -134,6 +146,7 @@ export const register: Register = (on, options) => {
     const r = await next(e)
     if (e.agentId === undefined && !('skip' in r && r.skip !== undefined)) {
       z.claudeKennt = ''
+      z.planKennt = ''
       z.ueberblickBis = 0
       // Der Ueberblick aus dem komprimierten Verlauf: die Zusammenfassung der Engine ist jetzt Teil davon.
       if (z.interaktiv) $.clock.after(0, () => void ueberblickErneuern($, 'compaction').catch(fehler => $.ui.log(`offene-punkte: Überblick (${String(fehler)})`)))
@@ -148,6 +161,7 @@ export const register: Register = (on, options) => {
     if (e.reason === 'clear') {
       z.ort = null
       z.claudeKennt = ''
+      z.planKennt = ''
       z.ueberblickBis = 0
       z.fortgeschrieben = 0
       // Rückmeldungen zur alten Unterhaltung („Dein Block hat angelegt: #79“) gehören nicht in die neue.
@@ -167,6 +181,8 @@ export const register: Register = (on, options) => {
           z.sitzung = await $.session.id().catch(() => alt)
           if (z.sitzung !== alt) await lebenszeichenWeg($, alt).then(() => lebenszeichen($)).catch(() => undefined)
           await aendere($, l => uebernehmen(zuruecknehmen(l), z.sitzung, alt))
+          // Auch die Planschritte wandern auf die neue ID.
+          await planSitzungWechsel($, alt, z.sitzung).catch(fehler => $.ui.log(`offene-punkte: Pläne (${String(fehler)})`))
           await laden($)
           if (z.interaktiv) {
             z.frisch = true
@@ -193,6 +209,8 @@ export const register: Register = (on, options) => {
     const liste = z.interaktiv ? listeFuerClaude(punkte, await sicht($)) : ''
     const mitListe = liste !== '' && liste !== z.claudeKennt
     if (mitListe) z.claudeKennt = liste
+    // Planzeilen nur bei Aenderung (und nach Compaction / in neuer Unterhaltung erneut), auch zu Maschinen-Eingaben.
+    const plaene = await planEinspielen($).catch((): string => '')
     const hinweise = z.hinweiseFuerClaude
     z.hinweiseFuerClaude = []
     // Erste Nachricht einer neuen Unterhaltung: Uebergabe oder Ueberblick der letzten Sitzung, einmal.
@@ -200,11 +218,16 @@ export const register: Register = (on, options) => {
       ? await startKontext($).catch(fehler => (($.ui.log(`offene-punkte: Übergabe nicht gelesen (${String(fehler)})`)), ''))
       : ''
     z.frisch = false
-    const zusatz = [...(start !== '' ? [start] : []), ...(mitListe ? [liste] : []), ...hinweise]
+    const zusatz = [...(start !== '' ? [start] : []), ...(mitListe ? [liste] : []), ...(plaene !== '' ? [plaene] : []), ...hinweise]
     const kontext = zusatz.length > 0 ? { context: [...(e.context ?? []), ...zusatz] } : {}
     // Was der Mod dem Hauptmodell mitgibt, steht geschaetzt in kosten.jsonl (/offen kosten) - der teure Teil.
-    if (zusatz.length > 0) {
-      const zeile = kontextZeile({ uebergabe: start, liste: mitListe ? liste : '', hinweise: hinweise.join('\n') }, z.sitzung, z.eingangZeit)
+    // Planschritte getrennt: Einspielung, Rueckmeldungen („Plan: …“) und der Dauerhinweis (geschaetzt, er geht mit jeder Nachricht).
+    if (zusatz.length > 0 || z.planAktiv) {
+      const planHinweise = hinweise.filter(h => h.startsWith('Plan: '))
+      const zeile = kontextZeile({
+        uebergabe: start, liste: mitListe ? liste : '', hinweise: hinweise.filter(h => !h.startsWith('Plan: ')).join('\n'),
+        plaene: [plaene, ...planHinweise, z.planAktiv ? PLAN_HINWEIS : ''].filter(t => t !== '').join('\n'),
+      }, z.sitzung, z.eingangZeit)
       $.clock.after(0, () => void kostenSchreiben($, zeile).catch(() => undefined))
     }
     if (MASCHINEN.has(e.origin.kind)) {
@@ -287,9 +310,17 @@ export const register: Register = (on, options) => {
 
   // Claude schließt selbst: „erledigt: #3“ in der Antwort schließt den Punkt sofort (auch bei kurzen Antworten).
   on('prompt.context', async ($, e, next) => {
-    if (!z.interaktiv) return next(e)
+    // Ohne Menschen nur der Plan-Hinweis, und nur, wenn diese Sitzung an einem Plan arbeitet (z.planAktiv).
+    if (!z.interaktiv && !z.planAktiv) return next(e)
     const r = await next(e)
-    return { ...r, blocks: [...r.blocks, { name: 'offenePunkte', text: HINWEIS_BLOCK }] }
+    return {
+      ...r,
+      blocks: [
+        ...r.blocks,
+        ...(z.interaktiv ? [{ name: 'offenePunkte', text: HINWEIS_BLOCK }] : []),
+        ...(z.planAktiv ? [{ name: 'planschritte', text: PLAN_HINWEIS }] : []),
+      ],
+    }
   })
 
   on('turn.complete', async ($, e, next) => {
@@ -314,6 +345,17 @@ export const register: Register = (on, options) => {
             z.hinweiseFuerClaude.push(markenHinweis(fehl, await read($, punkteA), z.sitzung))
           }
         })().catch(fehler => $.ui.log(`offene-punkte: ${String(fehler)}`))
+      })
+    }
+    // Planschritte: ```plan-Block und Marken („schritt erledigt: P7.2 – Commit abc1234“), jede mit einer Rueckmeldung;
+    // danach Commit-Zeilen („Plan: P7.2 erledigt“) seit der letzten Pruefung. Auch nach Maschinen-Eingaben.
+    if (e.agentId === undefined && e.reason === 'answer') {
+      const antwort = e.answer
+      $.clock.after(0, () => {
+        void (async () => {
+          if (hatPlanEingang(antwort)) await planEingang($, antwort)
+          await planPruefen($, 'turn')
+        })().catch(fehler => $.ui.log(`offene-punkte: Pläne (${String(fehler)})`))
       })
     }
     // „gedanke erledigt: G3 – Commit abc1234“: der Vermerk in gedanken.md.

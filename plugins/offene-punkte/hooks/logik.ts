@@ -12,6 +12,7 @@ export * from './logik/ablage'
 export * from './logik/uebergabe'
 export * from './logik/gedanken'
 export * from './logik/abgleich'
+export * from './logik/plan'
 
 /** Fester Teil des Auftrags - steht vorn, damit der Prompt-Cache ihn hält. */
 /**

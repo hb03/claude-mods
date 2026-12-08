@@ -27,7 +27,7 @@ export function abgleichAnfrage(punkte: readonly Punkt[], belege: { commits: str
     p.info !== '' ? `Warum offen: ${p.info}` : '',
   ].filter(t => t !== '').join('\n')).join('\n\n')
   return [
-    `OFFENE PUNKTE:\n\n${liste}`,
+    ...(punkte.length > 0 ? [`OFFENE PUNKTE:\n\n${liste}`] : []),
     `GIT-COMMITS SEIT DEM ÄLTESTEN PUNKT:\n\n${belege.commits.trim() || '(keine)'}`,
     `LETZTER ÜBERBLICK:\n\n${belege.ueberblick.trim() || '(keiner)'}`,
     `SEITHER ENTSCHIEDEN ODER ERLEDIGT:\n\n${(belege.entschieden ?? '').trim() || '(nichts)'}`,

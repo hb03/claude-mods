@@ -1,6 +1,7 @@
 // Geteilter Zustand der Sitzung: ein Objekt statt verstreuter let-Variablen, damit die Module
 // in hooks/ denselben Stand sehen. Ein Neuladen des Mods setzt ihn in register() zurueck.
 import type { Timer } from 'claude-code'
+import type { Punkt } from '../types'
 import { BUDGET_GRENZE } from './logik'
 
 /** Kennung des Pane (/offen → „Alle zeigen“). */
@@ -100,4 +101,15 @@ export const z = {
   istWindows: null as Promise<boolean> | null,
   // Wann diese Sitzung zuletzt ihr Lebenszeichen (.sitzungen/<id>) geschrieben hat.
   lebtGeschrieben: 0,
+  // Planschritte: die Plan-Zeilen, die Claude zuletzt bekam (leer nach /clear und Compaction); gibt es einen
+  // aktiven Plan (Dauerhinweis); bis wann die Commits geprueft sind; welche Schritte der Abgleich zuletzt sah.
+  planKennt: '',
+  planAktiv: false,
+  planGitSeit: 0,
+  planLaeuft: false,
+  planGeprueft: new Map<string, number>(),
+  // Sitzungen ohne Menschen schreiben ihr Lebenszeichen ueber diesen Takt.
+  lebenTakt: null as Timer | null,
+  // Haengt die Plan-Ablage ein: Punkte wurden geschlossen (aendere), wartende Schritte werden frei.
+  beiGeschlossen: null as ((zu: Punkt[]) => Promise<void>) | null,
 }

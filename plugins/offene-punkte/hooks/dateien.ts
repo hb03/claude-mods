@@ -232,7 +232,7 @@ export async function lebenszeichenWeg($: EngineInterface, id: string) {
 }
 
 /** Die anderen Sitzungen im Projekt, die gerade laufen. */
-async function lebende($: EngineInterface): Promise<Set<string>> {
+export async function lebende($: EngineInterface): Promise<Set<string>> {
   const o = await ablageOrt($)
   if (o === null) return new Set()
   const [l, jetzt] = await Promise.all([$.fs.list(`${o.ordner}/.sitzungen`).catch(() => []), $.clock.now()])
@@ -302,7 +302,10 @@ export async function aendere($: EngineInterface, fn: (liste: Punkt[]) => Punkt[
   await speichern($, true, verlaufsEintraege(vorher, nachher, jetzt))
   await zeigeStatus($)
   // Was gerade geschlossen wurde, damit der Aufrufer davon erzaehlen kann.
-  return nachher.filter(p => p.status !== 'offen' && alt.get(p.id)?.status === 'offen')
+  const zu = nachher.filter(p => p.status !== 'offen' && alt.get(p.id)?.status === 'offen')
+  // Planschritte, die auf einen dieser Punkte warteten, werden frei (die Plan-Ablage haengt hier ein, ohne Import).
+  if (zu.length > 0 && z.beiGeschlossen !== null) await z.beiGeschlossen(zu).catch(() => undefined)
+  return zu
 }
 
 /** Zu Beginn einer Sitzung (oder nach /clear) die Punkte aus der Datei uebernehmen. */

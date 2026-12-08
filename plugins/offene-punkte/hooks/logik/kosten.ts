@@ -34,7 +34,7 @@ export const kontextZeile = (teile: Record<string, string>, sitzung: string, jet
   return JSON.stringify({ zeit: new Date(jetzt).toISOString(), sitzung, art: 'kontext', modell: 'haupt', geschaetzt: true, eingabe: summe, cache: 0, ausgabe: 0, teile: tokens, version: laufend })
 }
 
-type KostenZeile = { zeit: string; art: string; modell?: string; eingabe: number; cache: number; ausgabe: number; sitzung?: string; quelle?: string; was?: string }
+type KostenZeile = { zeit: string; art: string; modell?: string; eingabe: number; cache: number; ausgabe: number; sitzung?: string; quelle?: string; was?: string; teile?: Record<string, number> }
 
 /** Woher eine Nutzung kam: /offen-Befehl, Wahl über der Eingabe, eingang.txt (claude-web), Claudes Block, Claudes Marke. */
 export type Nutzungsquelle = 'befehl' | 'wahl' | 'eingang' | 'block' | 'marke'
@@ -64,7 +64,7 @@ export function kostenAuswerten(text: string, jetzt: number, tage = 0): string {
     if (z.trim() === '') continue
     try {
       const r = JSON.parse(z) as Partial<KostenZeile>
-      if (typeof r.art === 'string' && typeof r.eingabe === 'number') zeilen.push({ zeit: String(r.zeit ?? ''), art: r.art, modell: r.modell, eingabe: r.eingabe, cache: r.cache ?? 0, ausgabe: r.ausgabe ?? 0, sitzung: r.sitzung, quelle: r.quelle, was: r.was })
+      if (typeof r.art === 'string' && typeof r.eingabe === 'number') zeilen.push({ zeit: String(r.zeit ?? ''), art: r.art, modell: r.modell, eingabe: r.eingabe, cache: r.cache ?? 0, ausgabe: r.ausgabe ?? 0, sitzung: r.sitzung, quelle: r.quelle, was: r.was, teile: typeof r.teile === 'object' && r.teile !== null ? r.teile : undefined })
     } catch { /* kaputte Zeile */ }
   }
   const ab = tage > 0 ? new Date(jetzt - tage * 24 * 3600_000).toISOString() : ''
@@ -106,6 +106,12 @@ export function kostenAuswerten(text: string, jetzt: number, tage = 0): string {
     const t = kontext.reduce((s, z) => s + z.eingabe, 0)
     aus.push('', `Kontext fürs Hauptmodell (geschätzt, ab 0.17.3): ${kontext.length} Nachrichten mit Zusatz, ${tausend(t)} Tokens, Ø ${Math.round(t / kontext.length)} je Nachricht.`)
     aus.push('  Das sind Liste, Hinweis und Übergabe, die Claude mitbekommt - beim Hauptmodell rund 15-mal so teuer je Token wie bei Haiku.')
+    // Planschritte (Einspielung, Dauerhinweis, Rückmeldungen) stehen in teile.plaene und sind darin enthalten.
+    const plaene = kontext.filter(z => (z.teile?.plaene ?? 0) > 0)
+    if (plaene.length > 0) {
+      const p = plaene.reduce((s, z) => s + (z.teile?.plaene ?? 0), 0)
+      aus.push(`  davon Pläne: ${plaene.length} Nachrichten, ${tausend(p)} Tokens, Ø ${Math.round(p / plaene.length)} je Nachricht.`)
+    }
   }
   if (nutzung.length > 0) {
     aus.push('', `Nutzung (ab 0.18.0): ${nutzung.length} Vorgänge.`)

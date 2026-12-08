@@ -3,12 +3,13 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import type { Punkt } from '../types'
 import {
-  ABGLEICH_AUFTRAG, ABGLEICH_TAKT_MS, NACHFASSEN_AUFTRAG, abgleichAnfrage, abgleichAnwenden, abgleichFaellig, abgleichKandidaten, anfrage,
+  ABGLEICH_AUFTRAG, ABGLEICH_TAKT_MS, NACHFASSEN_AUFTRAG, PLAN_ABGLEICH_ZUSATZ, liesPlanAbgleich, planAbgleichAnfrage, abgleichAnfrage, abgleichAnwenden, abgleichFaellig, abgleichKandidaten, anfrage,
   kostenZeile, lies, liesAbgleich, offene, ueberblickAnfrage, ueberblickAus, veraltetSchliessen, zuletztGeschlossen, zusammenfuehren,
 } from './logik'
 import type { Nachricht } from './logik'
 import { z } from './zustand'
 import { ablageOrt, aendere, entscheidungenSeit, kostenSchreiben, mitSperre, nachladen, nummernAb, speichern, zeigeStatus } from './dateien'
+import { planAbgleichAnwenden, planAbgleichKandidatenLesen, planPruefen } from './plaene'
 
 // Die Zustandsreferenzen stehen in jeder Datei, die sie liest oder schreibt: der Lader der Engine
 // nimmt an read/update nur Referenzen aus derselben Datei (kein Import).
@@ -56,21 +57,26 @@ export async function abgleich($: EngineInterface, anlass: 'start' | 'takt') {
     const veraltet = await aendere($, l => veraltetSchliessen(l, jetzt))
     if (veraltet.length > 0) $.ui.toast(`🤖 ${veraltet.length === 1 ? '1 veralteter Punkt' : `${veraltet.length} veraltete Punkte`} geschlossen · /offen zum Wiederöffnen`, { timeoutMs: 6000 })
     const kandidaten = abgleichKandidaten(await read($, punkteA), jetzt)
-    if (kandidaten.length === 0) return
+    // Planschritte, die seit Stunden offen, in Arbeit oder verwaist sind, gehen im selben Aufruf mit (kein zweiter).
+    const planKand = await planAbgleichKandidatenLesen($).catch(() => [])
+    if (kandidaten.length === 0 && planKand.length === 0) return
     // Den Abgleich braucht das Projekt einmal je Takt, nicht einmal je Sitzung: wer ihn macht, traegt sich ein.
     if (!(await abgleichUebernehmen($, jetzt))) {
       $.ui.log(`offene-punkte: Abgleich (${anlass}) übersprungen - eine andere Sitzung hat ihn eben gemacht`)
       return
     }
-    const seit = Math.floor(Math.min(...kandidaten.map(p => p.erstellt)) / 1000)
+    const seit = Math.floor(Math.min(...kandidaten.map(p => p.erstellt), ...planKand.map(c => c.seit)) / 1000)
     const wurzel = (await $.session.root()).replace(/[\\/]+$/, '')
     const log = await $.process.run(['git', '-C', wurzel, 'log', `--since=@${seit}`, '-n', '80', '--date=format:%d.%m. %H:%M', '--format=%h %ad %s'])
       .catch(() => null)
     const commits = log !== null && log.exitCode === 0 ? log.stdout : ''
     const r = await haiku($, 'abgleich', {
       model: z.modell,
-      system: [{ text: ABGLEICH_AUFTRAG, cache: true }],
-      prompt: abgleichAnfrage(kandidaten, { commits, ueberblick: await read($, ueberblickA), entschieden: await entscheidungenSeit($, seit * 1000) }),
+      system: [{ text: ABGLEICH_AUFTRAG, cache: true }, ...(planKand.length > 0 ? [{ text: PLAN_ABGLEICH_ZUSATZ, cache: true }] : [])],
+      prompt: abgleichAnfrage(kandidaten, { commits, ueberblick: await read($, ueberblickA), entschieden: await entscheidungenSeit($, seit * 1000) })
+        + (planKand.length > 0 ? `
+
+${planAbgleichAnfrage(planKand)}` : ''),
       maxTokens: 1500,
       timeoutMs: 45_000,
     })
@@ -78,6 +84,12 @@ export async function abgleich($: EngineInterface, anlass: 'start' | 'takt') {
       $.ui.log(`offene-punkte: kein Abgleich (${r.reason})`)
       return
     }
+    // Haiku schliesst keinen Planschritt: er vermerkt nur „laut Abgleich erledigt (abc1234)“ im Stand.
+    if (planKand.length > 0) {
+      const vermerkt = await planAbgleichAnwenden($, planKand, liesPlanAbgleich(r.text)).catch(() => 0)
+      $.ui.log(`offene-punkte: Abgleich (${anlass}): ${planKand.length} Planschritte geprüft, ${vermerkt} Pläne mit Vermerk`)
+    }
+    if (kandidaten.length === 0) return
     const ergebnisse = liesAbgleich(r.text)
     if (ergebnisse === null) {
       $.ui.log('offene-punkte: Antwort des Abgleichs war kein lesbares JSON')
@@ -108,7 +120,9 @@ async function abgleichUebernehmen($: EngineInterface, jetzt: number): Promise<b
 export function abgleichPlanen($: EngineInterface) {
   z.abgleichTakt?.cancel()
   z.abgleichTakt = $.clock.after(ABGLEICH_TAKT_MS, () => {
-    void abgleich($, 'takt')
+    // Plaene zuerst: verwaiste Schritte und Commit-Zeilen brauchen weder Haiku noch einen ruhenden Turn.
+    void planPruefen($, 'takt').catch(fehler => $.ui.log(`offene-punkte: Pläne (${String(fehler)})`))
+      .then(() => abgleich($, 'takt'))
       .catch(fehler => $.ui.log(`offene-punkte: Abgleich fehlgeschlagen (${String(fehler)})`))
       .finally(() => abgleichPlanen($))
   })
