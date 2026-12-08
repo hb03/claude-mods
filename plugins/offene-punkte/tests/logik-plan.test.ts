@@ -406,8 +406,9 @@ describe('Einspielung', () => {
   test('Größe: zwei Pläne bleiben bei rund 150 Tokens (3,5 Zeichen je Token), der Dauerhinweis ist kurz', () => {
     const text = planEinspielung(zweiPlaene(), k())
     expect(Math.ceil(text.length / 3.5)).toBeLessThan(170)
-    expect(PLAN_HINWEIS.split('\n')).toHaveLength(2)
-    expect(PLAN_HINWEIS.length).toBeLessThan(600)
+    expect(PLAN_HINWEIS.split('\n')).toHaveLength(1)
+    expect(PLAN_HINWEIS.length).toBeLessThan(260)
+    expect(PLAN_HINWEIS).toContain('Skill offene-punkte:plan')
   })
 })
 

@@ -636,9 +636,8 @@ export function planVerlaufEintrag(plan: Plan, jetzt: number): string {
 export const planKopfSatz = (beispiel: string): string =>
   `Planschritte (Plugin offene-punkte): Planschritte sind Arbeit für dich, keine Frage an den Nutzer. Erledige zuerst, was die Nachricht des Nutzers verlangt; danach nimm den nächsten freien Schritt mit \`schritt begonnen: ${beispiel}\` auf und arbeite ihn ab.`
 
-/** Der Dauerhinweis (nur mit aktivem Plan): zwei kurze Zeilen mit der Marken-Kurzform. */
-export const PLAN_HINWEIS = `Planschritte: Marken am Zeilenanfang, nur mit P-Nr: schritt begonnen|stand|erledigt|blockiert|entfällt: P7.2 – Text (erledigt: „Commit abc1234“ oder „geprüft: Text“; blockiert: „#Nr“), plan ruht|abgebrochen: P7.
-Neuer Plan: Zaun \`\`\`plan mit „# Titel“, „ziel: …“, „1. Text | nach 1 | wartet #Nr“; ändern mit „# P7 Titel“.`
+/** Der Dauerhinweis (nur mit aktivem Plan): eine Zeile mit der Marken-Kurzform; Anlegen und Format stehen im Skill. */
+export const PLAN_HINWEIS = `Planschritte: Marke am Zeilenanfang mit P-Nr: schritt begonnen|stand|erledigt (Commit abc1234 oder geprüft: Text)|blockiert (#Nr)|entfällt: P7.2 – Text; plan ruht|abgebrochen: P7. Neuer Plan/Format: Skill offene-punkte:plan`
 
 const istAktiv = (p: Plan): boolean => p.zustand === 'aktiv'
 

@@ -134,6 +134,7 @@ declare module 'claude-code' {
       abschicken: { sekunden: number; inEingabe: boolean }
       /** Zählt hoch, wenn gedanken.md geändert wurde - damit das Pane neu zeichnet (die Datei selbst ist der Stand). */
       gedankenStand: number
+      planStand: number
       /** Geschlossene Punkte je Kennung (auch aus anderen Sitzungen), damit nichts wieder aufgeht. */
       geschlossen: Record<string, Grabstein>
     }
