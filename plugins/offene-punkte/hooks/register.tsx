@@ -9,12 +9,12 @@
 // /zusammenfassung laesst das Hauptmodell die ganze Sitzung zusammenfassen.
 
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 import type { Punkt, Warnung } from '../types'
 import {
-  BUDGET_GRENZE, HINWEIS_BLOCK, PLAN_HINWEIS, UEBERBLICK_NACH, ZUSAMMENFASSUNG, abschliessen, altern, antwortIn, ausstehende, autoErledigt, beiClaudeFertig,
-  blockLesen, eingetippteAntworten, fragbar, fremd, gedankeKurz, gedankenMarken, gedankeZustand, hatPlanEingang, insInterview, interviewNummer, istMaschinenEingabe,
-  istVeraltet, kontextZeile, kurzNummern, listeFuerClaude, markenHinweis, markenOhneTreffer, mitCompact, nachfassen, nummerieren, offene,
+  BUDGET_GRENZE, HINWEIS_APP, HINWEIS_BLOCK, PLAN_HINWEIS, UEBERBLICK_NACH, ZUSAMMENFASSUNG, abschliessen, altern, antwortIn, ausstehende, autoErledigt, beiClaudeFertig,
+  blockLesen, eingetippteAntworten, fragbar, fremd, gedankeKurz, gedankenMarken, gedankeZustand, hatPlanEingang, insInterview, interviewNummer, istAppEreignis, istMaschinenEingabe,
+  istVeraltet, kontextZeile, kurzNummern, listeFuerClaude, markenHinweis, markenOhneTreffer, mitCompact, nachfassen, nummerieren, offene, ohneSchlussfrage,
   perMarkeSchliessen, ruheVermerk, ruht, sammelText, schlussMarken, uebernehmen, vermerk, zuletztFertig, zuruecknehmen, zuZeigen,
 } from './logik'
 import type { Marke, Nachricht, Teil } from './logik'
@@ -27,9 +27,11 @@ import {
 import { abgleich, abgleichPlanen, auswerten, ueberblickErneuern } from './haiku'
 import { lebenPlanen, plaeneKurz, planEingang, planEinspielen, planPruefen, planPunkteFrei, planSitzungWechsel } from './plaene'
 import {
-  aufnehmen, eingangLesen, eingangPlanen, gedankenDatei, gedankeTun, gedankeVermerken, offenKommando, punkteEintragen, startKontext,
+  aufnehmen, eingangLesen, eingangPlanen, gedankeNotieren, gedankenDatei, gedankeTun, gedankeVermerken, offenKommando, punkteEintragen, punktNotieren, startKontext,
   uebergabeAnkuendigen, wiederOeffnen,
 } from './kommandos'
+import { appErkennen, mitteilen } from './app'
+import { planBalken, widget } from './desktop'
 import { kopf, kurzbefehle, optionenText, wahl } from './oberflaeche'
 import { nutzung } from './dateien'
 
@@ -47,10 +49,30 @@ const gedankenStandA = atom({ plugin: 'offene-punkte', key: 'gedankenStand' } as
 const planStandA = atom({ plugin: 'offene-punkte', key: 'planStand' } as const, 0)
 const warnungenA = atom({ plugin: 'kontext-anzeige', key: 'warnungen' } as const, [] as Warnung[])
 
+/** Alles, was nur mit einem Menschen davor laeuft: Uebergabe ankuendigen, Abgleich, Eingang, Takte. */
+async function menschDa($: EngineInterface) {
+  const verlauf = await Promise.resolve().then(() => $.session.messages()).catch(() => null)
+  // Neu ist die Unterhaltung nur ohne Verlauf: ein Neuladen des Mods mitten in der Sitzung oder
+  // --continue bekommen keine Uebergabe (die alte Unterhaltung kennt ihren Stand ja).
+  z.frisch = Array.isArray(verlauf) && verlauf.length === 0
+  if (z.frisch) await uebergabeAnkuendigen($).catch(() => undefined)
+}
+
+function takteStarten($: EngineInterface) {
+  $.clock.after(0, () => {
+    void abgleich($, 'start').catch(fehler => $.ui.log(`offene-punkte: Abgleich fehlgeschlagen (${String(fehler)})`))
+    void eingangLesen($).catch(fehler => $.ui.log(`offene-punkte: Eingang (${String(fehler)})`))
+  })
+  abgleichPlanen($)
+  eingangPlanen($)
+}
+
 export const register: Register = (on, options) => {
   z.modell = String(options.modell ?? 'haiku') || 'haiku'
   z.fragenAnzeigen = options.fragenAnzeigen !== false
   z.budgetGrenze = Number(options.haikuBisProzent ?? BUDGET_GRENZE) || BUDGET_GRENZE
+  z.mitteilungen = options.mitteilungen !== false
+  z.app = false
   z.laeuft = false
   z.ort = null
   z.vorab = false
@@ -88,11 +110,13 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     // Ohne Menschen davor (claude -p, SDK) bleibt der Mod still: kein Werkzeug, kein Hinweis, kein Haiku -
     // nur die Datei und Claudes Marken. Das spart in Skript-Laeufen jede Anfrage rund 1.000 Tokens.
-    z.interaktiv = e.isInteractive !== false
+    // Die Claude-App startet ueber das SDK und meldet isInteractive false, obwohl jemand davorsitzt.
+    z.app = await appErkennen($).catch(() => false)
+    z.interaktiv = e.isInteractive !== false || z.app
     z.turnLaeuft = false
     await $.command.register({
       name: 'offen',
-      description: 'Zeigt, was noch offen ist; /offen 2 erledigt|weg|später [sitzung|morgen|drei|woche], /offen 2 a wählt eine Antwort, /offen 2 <Text> antwortet frei, /offen alle weg|erledigt [Grund], /offen klären [alle], /offen übergabe [nur] schreibt eine Übergabe für die nächste Sitzung und leert dann den Verlauf, /offen übergaben, /offen neu <Text>, /offen gedanke <Text> notiert einen Einfall (gedanken.md), /offen gedanke 3 senden|interview|punkt, /offen kosten [Tage] zeigt, was der Mod gekostet hat, /offen leeren',
+      description: 'Zeigt, was noch offen ist; /offen 2 erledigt|weg|später [sitzung|morgen|drei|woche], /offen 2 a wählt eine Antwort, /offen 2 <Text> antwortet frei, /offen alle weg|erledigt [Grund], /offen klären [alle], /offen übergabe [nur] schreibt eine Übergabe für die nächste Sitzung und leert dann den Verlauf, /offen übergaben, /offen neu <Text>, /offen gedanke <Text> notiert einen Einfall (gedanken.md), /offen gedanke 3 senden|interview|punkt, /offen kosten [Tage] zeigt, was der Mod gekostet hat, /offen widget (kleine Karte in der Claude-App), /offen leeren',
     })
     await $.command.register({ name: 'erledigt', description: 'Kurzform: /erledigt 2 (oder 2 3) schließt offene Punkte wie /offen 2 erledigt' })
     await $.command.register({ name: 'weg', description: 'Kurzform: /weg 2 (oder 2 3) verwirft offene Punkte wie /offen 2 weg' })
@@ -110,13 +134,7 @@ export const register: Register = (on, options) => {
     z.planQuelle = () => plaeneKurz($)
     await plaeneKurz($).then(a => { z.planStatus = a.status }).catch(() => undefined)
     await laden($).catch(fehler => $.ui.log(`offene-punkte: Laden fehlgeschlagen (${String(fehler)})`))
-    // Neu ist die Unterhaltung nur ohne Verlauf: ein Neuladen des Mods mitten in der Sitzung oder
-    // --continue bekommen keine Uebergabe (die alte Unterhaltung kennt ihren Stand ja).
-    if (z.interaktiv) {
-      const verlauf = await Promise.resolve().then(() => $.session.messages()).catch(() => null)
-      z.frisch = Array.isArray(verlauf) && verlauf.length === 0
-      if (z.frisch) await uebergabeAnkuendigen($).catch(() => undefined)
-    }
+    if (z.interaktiv) await menschDa($)
     $.clock.after(0, () => {
       void planPruefen($, 'start').catch(fehler => $.ui.log(`offene-punkte: Pläne (${String(fehler)})`))
       void verlaufAufraeumen($).catch(fehler => $.ui.log(`offene-punkte: Verlauf nicht aufgeräumt (${String(fehler)})`))
@@ -127,18 +145,28 @@ export const register: Register = (on, options) => {
     const ab = await nummernAb($)
     await update($, punkteA, l => nummerieren(l, ab))
     await zeigeStatus($)
-    if (z.interaktiv) {
-      $.clock.after(0, () => {
-        void abgleich($, 'start').catch(fehler => $.ui.log(`offene-punkte: Abgleich fehlgeschlagen (${String(fehler)})`))
-        void eingangLesen($).catch(fehler => $.ui.log(`offene-punkte: Eingang (${String(fehler)})`))
-      })
-      abgleichPlanen($)
-      eingangPlanen($)
-    }
+    if (z.interaktiv) takteStarten($)
+    // Zurueckgelegtes meldet sich zum Termin, auch wenn es eine fruehere Sitzung zurueckgelegt hat (gleicher Schluessel, ersetzt).
+    await mitteilen($, [], (await read($, punkteA)).filter(p => p.ruht?.bis !== undefined), await $.clock.now()).catch(() => undefined)
     // Nach einem Neuladen des Plugins: was gesammelt wartete, wartet weiter (der Zeitgeber ist neu).
     await weiter($).catch(fehler => $.ui.log(`offene-punkte: ${String(fehler)}`))
     return next(e)
   })
+
+  // Haengt sich die App erst nach dem Start an (Sitzung ohne Einstiegspunkt): ab jetzt sitzt jemand davor.
+  on('session.attach', async ($, e, next) => {
+    const r = await next(e)
+    if (e.surface === 'terminal' || z.app) return r
+    z.app = true
+    $.ui.invalidate('prompt.context')
+    if (!z.interaktiv) {
+      z.interaktiv = true
+      $.clock.after(0, () => {
+        void menschDa($).then(() => takteStarten($)).catch(fehler => $.ui.log(`offene-punkte: ${String(fehler)}`))
+      })
+    }
+    return r
+  }).catch((_, e, next) => next(e))
 
   on('turn.start', async ($, e, next) => {
     z.turnLaeuft = true
@@ -236,13 +264,15 @@ export const register: Register = (on, options) => {
       }, z.sitzung, z.eingangZeit)
       $.clock.after(0, () => void kostenSchreiben($, zeile).catch(() => undefined))
     }
-    if (MASCHINEN.has(e.origin.kind)) {
+    // Was in der Claude-App getippt wird, kommt ueber das SDK; ihre eigenen Ereignisse (CI, Nebensitzungen) auch.
+    const ausApp = z.app && (e.origin.kind === 'sdk' || e.origin.kind === 'unclassified') && !istAppEreignis(e.text)
+    if (!ausApp && MASCHINEN.has(e.origin.kind)) {
       z.eingabeArt = 'maschine'
       return next({ ...e, ...kontext })
     }
     // Nur was der Nutzer selbst schreibt, an der Tastatur oder am Handy - eine Antwort aus der Auswahl kennt
     // der Mod schon. Die eigene Klaerung (/offen klaeren) zaehlt wie claude-webs Klaerung als Maschine.
-    if (e.origin.kind !== 'composer' && e.origin.kind !== 'bridge') {
+    if (!ausApp && e.origin.kind !== 'composer' && e.origin.kind !== 'bridge') {
       if (istMaschinenEingabe(e.text)) z.eingabeArt = 'maschine'
       return next({ ...e, ...kontext })
     }
@@ -323,7 +353,7 @@ export const register: Register = (on, options) => {
       ...r,
       blocks: [
         ...r.blocks,
-        ...(z.interaktiv ? [{ name: 'offenePunkte', text: HINWEIS_BLOCK }] : []),
+        ...(z.interaktiv ? [{ name: 'offenePunkte', text: z.app ? `${HINWEIS_BLOCK}\n${HINWEIS_APP}` : HINWEIS_BLOCK }] : []),
         ...(z.planAktiv ? [{ name: 'planschritte', text: PLAN_HINWEIS }] : []),
       ],
     }
@@ -407,7 +437,9 @@ export const register: Register = (on, options) => {
           const alt = await aendere($, l => altern(l, antwort, jetzt))
           if (alt.length > 0) $.ui.toast(alt.map(p => `🤖 „${p.titel}“ geschlossen (${p.auto?.grund})`).join(' · ') + ' · /offen zum Wiederöffnen', { timeoutMs: 6000 })
           // Claude hat gefragt, aber keinen Block geschrieben: Haiku fasst nach.
-          if (!blockDa && nachfassen(antwort)) await auswerten($, [antwort], eingabe)
+          // In der App hat die Frage in der letzten Zeile schon Knoepfe: nur der Rest zaehlt.
+          const rest = z.app ? ohneSchlussfrage(antwort) : antwort
+          if (!blockDa && nachfassen(rest)) await auswerten($, [rest], eingabe)
           // Alle UEBERBLICK_NACH Antworten den Ueberblick fortschreiben.
           z.fertigeTurns++
           // Zähler vorher zurück: scheitert der Überblick, versucht ihn nicht jede weitere Antwort erneut.
@@ -421,7 +453,32 @@ export const register: Register = (on, options) => {
     return r
   })
 
+  // Rechtsklick auf markierten Text im Gespraech (nur Claude-App): als Punkt oder Gedanke uebernehmen.
+  on('ui.render', { component: 'ContextMenu' }, async ($, e, next) => {
+    const text = e.props.selection?.text.trim() ?? ''
+    if (text === '') return next(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const melden = (p: Promise<string>) => void p
+      .then(t => $.ui.toast(t, { timeoutMs: 6000 }))
+      .catch(fehler => $.ui.toast(`Nicht übernommen: ${String(fehler)}`, { timeoutMs: 8000 }))
+    return (
+      <Box flexDirection="column">
+        {await next(e)}
+        <Button key="als-punkt" onPress={() => melden(punktNotieren($, text))}>
+          Als offenen Punkt <Text dimColor>Kommt auf die Liste von /offen</Text>
+        </Button>
+        <Button key="als-gedanke" onPress={() => melden(gedankeNotieren($, text))}>
+          Als Gedanke <Text dimColor>Wird in gedanken.md notiert</Text>
+        </Button>
+      </Box>
+    )
+  })
+
   on('command.run', { command: 'offen' }, async ($, e) => {
+    if (e.args.trim().toLowerCase() === 'widget') {
+      const r = await $.ui.open({ id: PANE, title: 'Offene Punkte', placement: 'widget' })
+      return { text: r.isPlaced ? 'Offene Punkte als Widget – zum Antworten vergrößern.' : 'Hier ist kein Platz für das Widget – /offen zeigt die Liste.' }
+    }
     const antwort = await offenKommando($, e.args)
     if (antwort !== null) return { text: antwort }
 
@@ -566,6 +623,8 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const els = $.ui.resolve(e)
     const { Box, Button, Markdown, Text } = els
+    // In der App stehen die Knoepfe einer Zeile rechts, der Text links.
+    const zeile = e.surface === 'desktop' ? { justifyContent: 'space-between' as const, alignItems: 'center' as const, gap: 1 } : {}
     const [punkte, prueft, ueberblick, eigene, spaeter, s] = await Promise.all([
       read($, punkteA), read($, prueftA), read($, ueberblickA), read($, eigeneA), read($, spaeterA), sicht($),
     ])
@@ -575,11 +634,14 @@ export const register: Register = (on, options) => {
     // Gedanken aus der Datei; der Stand-Zaehler sorgt dafuer, dass das Pane nach einer Aenderung neu zeichnet.
     await read($, gedankenStandA)
     await read($, planStandA)
-    const plaene = (await plaeneKurz($).catch(() => ({ zeilen: [] as string[] }))).zeilen
+    const { zeilen: plaene, kurz } = await plaeneKurz($).catch(() => ({ zeilen: [] as string[], kurz: [] }))
+    const app = e.surface === 'desktop'
+    if (app && e.props.placement === 'widget') return widget(els, fragbar(punkte, s), ruhend.length, kurz)
+    const balken = app ? planBalken(els, kurz, true) : []
     const gedanken = ((await gedankenDatei($))?.d.gedanken ?? []).filter(x => gedankeZustand(x) !== 'verarbeitet')
 
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" {...(app ? { gap: 1 } : {})}>
         {ueberblick !== '' && (
           <Box key="ueberblick" flexDirection="column" marginBottom={1}>
             <Text bold>Überblick</Text>
@@ -604,7 +666,7 @@ export const register: Register = (on, options) => {
           </Box>
         ))}
         {plaene.length > 0 && <Text key="plaene-kopf" dimColor>— Pläne ({plaene.length}) —</Text>}
-        {plaene.map((zeile, i) => <Text key={`plan-${i}`} wrap="wrap">{zeile}</Text>)}
+        {balken.length > 0 ? balken : plaene.map((text, i) => <Text key={`plan-${i}`} wrap="wrap">{text}</Text>)}
         {gedanken.length > 0 && <Text key="gedanken-kopf" dimColor>— Gedanken ({gedanken.length}) —</Text>}
         {gedanken.map(x => (
           <Box key={`g-${x.nr}`} flexDirection="row" flexWrap="wrap">
@@ -622,7 +684,7 @@ export const register: Register = (on, options) => {
         ))}
         {ruhend.length > 0 && <Text key="ruhend-kopf" dimColor>— zurückgelegt ({ruhend.length}) —</Text>}
         {ruhend.map(p => (
-          <Box key={`r-${p.id}`} flexDirection="row" flexWrap="wrap">
+          <Box key={`r-${p.id}`} flexDirection="row" flexWrap="wrap" {...zeile}>
             <Text dimColor>⏸ {p.titel} · {ruheVermerk(p, s)}</Text>
             <Text> </Text>
             <Button key={`aufnehmen-${p.id}`} label="Jetzt aufnehmen" onPress={() => void aufnehmen($, p.id)} />
@@ -630,7 +692,7 @@ export const register: Register = (on, options) => {
         ))}
         {fertig.length > 0 && <Text dimColor>— zuletzt erledigt —</Text>}
         {fertig.map(p => (
-          <Box key={`f-${p.id}`} flexDirection="row">
+          <Box key={`f-${p.id}`} flexDirection="row" {...zeile}>
             <Text dimColor strikethrough={p.status === 'verworfen'}>
               {p.status === 'verworfen' ? '✗' : p.beiClaude !== undefined ? '⏳' : p.auto !== undefined ? '🤖' : '✓'} {p.titel}{p.ergebnis ? `: ${p.ergebnis}` : ''}{p.beiClaude !== undefined ? ' – bei Claude' : ''}
             </Text>

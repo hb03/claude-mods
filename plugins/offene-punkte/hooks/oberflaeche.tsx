@@ -34,10 +34,14 @@ export function wahl($: EngineInterface, els: Els, surface: string, key: string,
   }
   // Die Antworten des Punkts stehen als Knoepfe da (man sieht, was a und b ist); das Menue hat nur den Rest.
   const feste = optionen.slice(0, punkt.optionen.length)
+  const app = surface === 'desktop'
   const liste = surface !== 'mobile' && 'Select' in els
     ? (
-      <Box key={key} flexDirection="row" flexWrap="wrap">
-        {feste.map(o => (
+      <Box key={key} flexDirection="row" flexWrap="wrap" {...(app ? { gap: 1, alignItems: 'center' as const, justifyContent: 'flex-end' as const } : {})}>
+        {app && feste.map((o, i) => (
+          <Button key={`${key}-k${o.value}`} label={o.label} variant={i === 0 ? 'primary' : 'secondary'} onPress={() => void waehlen($, punkt, o.value, mitTextfeld)} />
+        ))}
+        {!app && feste.map(o => (
           <Box key={`${key}-${o.value}`} flexDirection="row">
             <Button key={`${key}-k${o.value}`} label={o.label} onPress={() => void waehlen($, punkt, o.value, mitTextfeld)} />
             <Text> </Text>

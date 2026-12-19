@@ -15,11 +15,21 @@ Mod für Claude Code: führt, was in einer Sitzung noch offen ist – Entscheidu
 - **Archiv.** `archiv/index-JJJJ.md` führt je Plan und je geschlossenem Punkt eine Zeile (`P7 · Titel · 08.12.–15.12. · erledigt · 4 Schritte · 5af7980 · plaene/P7-….md`, `#874 · Titel · 08.12. · entschieden: a · antworten-2026-12-08.md`). Archiv und Index werden nie eingespielt; Claude sucht per Grep im Index und liest nur den einen Abschnitt (Skill `plan`). Der Index nennt für Punkte den Tagesnamen; nach 30 Tagen steht der Tag in `antworten-JJJJ-MM.md` unter „## JJJJ-MM-TT“ – so bleibt der Index beim Aufräumen unberührt. Das Archiv wird nie automatisch gelöscht. Noch offen: ein Archiv für verarbeitete Gedanken (`archiv/gedanken-JJJJ.md`) – claude-web schreibt `gedanken.md` ebenfalls, das braucht eine Abstimmung.
 - **Gedanken.** `/offen gedanke <Text>` notiert einen Einfall in `gedanken.md` (wie claude-web es führt); senden, ins Planungsinterview geben, als Punkt übernehmen, prüfen lassen. Claude vermerkt per „gedanke erledigt: G3 – Commit abc1234“.
 
+## In der Claude-App (ab 0.21.0)
+
+- **Erkennung.** Die App startet Sitzungen über das SDK und meldet `isInteractive: false`. Der Mod erkennt sie an `CLAUDE_CODE_ENTRYPOINT=claude-desktop` oder an einer angehängten Oberfläche (`session.attach`) und läuft dort wie im Terminal, samt Haiku. Getipptes kommt dort mit Herkunft `sdk`; Ereignisse der App (`<ci-monitor-event>`, `<side-sessions-event>`) zählen als Maschine.
+- **Widget.** `/offen widget` oder das minimierte Pane: Zahl der offenen Punkte, der dringendste, bis zu zwei Planbalken. Antworten geht nur im großen Pane.
+- **Rechtsklick.** Auf markiertem Text im Gespräch: „Als offenen Punkt“ und „Als Gedanke“.
+- **Mitteilungen** (Option `mitteilungen`). Ein neuer blockierter Punkt meldet sich nach einer Minute, wenn du bis dahin nicht zurück bist; ein zurückgelegter am Tag um 8 Uhr (höchstens sieben Tage voraus, weiter entfernte plant die nächste Sitzung ein). Erledigtes nimmt seine Mitteilung zurück.
+- **Keine Doppelfragen.** Eine Frage allein in der letzten Zeile bekommt von der App schon Knöpfe: Claude schreibt dafür keinen Block, und Haiku fasst sie nicht nach. Sie steht damit nicht in `offen.md`.
+- **Optik.** Pläne als Balken, die Empfehlung hervorgehoben, Knöpfe rechts. Terminal und Handy zeichnen wie bisher.
+
 ## Befehle
 
 | Befehl | Wirkung |
 |---|---|
 | `/offen` | Liste mit Überblick; steht das Pane, nur eine Zeile |
+| `/offen widget` | kleine Karte neben dem Gespräch (nur Claude-App) |
 | `/offen 2 a` · `/offen 2 a c` | Antwort(en) wählen |
 | `/offen 2 <Text>` · `/offen 2 antwort <Text>` | freie Antwort, geht sofort |
 | `/offen 2 erledigt|weg|aktuell` · `/erledigt 2 3` · `/weg 2` | schließen, verwerfen, zurückholen |
@@ -77,6 +87,7 @@ Im Git-Repo `<projekt>/offene-punkte/` (in `.git/info/exclude` eingetragen), son
 | `modell` | `haiku` | Modell für Nachfassen, Abgleich und Überblick |
 | `haikuBisProzent` | 85 | darüber (5-Stunden-Fenster) kein Haiku mehr |
 | `fragenAnzeigen` | true | aus: nur Statuszeile und `/offen` |
+| `mitteilungen` | true | Systemmeldungen in der Claude-App |
 
 Ohne Menschen davor (`claude -p`, SDK) bleibt der Mod still; Antworten auf Maschinen-Eingaben (Peer-Nachrichten, Zeitpläne, claude-webs Klärung) werden nicht ausgewertet.
 
@@ -84,7 +95,7 @@ Ohne Menschen davor (`claude -p`, SDK) bleibt der Mod still; Antworten auf Masch
 
 - `hooks/register.tsx` verdrahtet die Hooks; `zustand.ts` hält den geteilten Zustand (`z`) und die Marken der Auswahl.
 - `plaene.ts` (Pläne: Lesen, Eingang, Einspielung, Verwaist, Commit-Zeilen, Archiv, `/offen plan`), `logik/plan.ts` und `logik/archiv.ts` (reine Funktionen für Plandatei, Marken, Anzeige und Index).
-- `dateien.ts` (Sperre, Schreiben, Speichern, Nachladen, Lebenszeichen), `haiku.ts` (Nachfassen, Abgleich, Überblick), `antworten.ts` (Wahl, Sammeln, Senden), `kommandos.ts` (`/offen`, Block, Gedanken, Übergabe, `eingang.txt`), `oberflaeche.tsx` (Bausteine für Band und Pane).
+- `dateien.ts` (Sperre, Schreiben, Speichern, Nachladen, Lebenszeichen), `haiku.ts` (Nachfassen, Abgleich, Überblick), `antworten.ts` (Wahl, Sammeln, Senden), `kommandos.ts` (`/offen`, Block, Gedanken, Übergabe, `eingang.txt`), `oberflaeche.tsx` (Bausteine für Band und Pane), `app.ts` und `desktop.tsx` (Claude-App: Erkennung, Mitteilungen, Widget, Planbalken; reine Funktionen in `logik/app.ts`).
 - `hooks/logik.ts` ist die Sammeldatei der reinen Funktionen aus `hooks/logik/` – und hält `AUFTRAG` wörtlich, weil claude-webs `remote_punkte.py` sie als Text liest.
 - Zwei Regeln des Laders: `$` wandert über Dateigrenzen nur in Funktionsdeklarationen (`function f($)`), und `read`/`update` nehmen nur Zustandsreferenzen (`atom(...)`), die in derselben Datei stehen.
 - `claude plugin test plugins/offene-punkte` führt die Tests aus, `claude plugin validate plugins/offene-punkte` prüft den Mod. Entwickelt wird in einer eigenen Arbeitskopie, nicht im Marketplace-Ordner unter `~/.claude/plugins/marketplaces/` – den klont das Auto-Update neu und verwirft lokale Commits.

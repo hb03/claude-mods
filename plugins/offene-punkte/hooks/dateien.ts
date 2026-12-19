@@ -9,6 +9,7 @@ import {
   indexErgaenzen, punktIndexZeile, tagAnhaengen, uebernehmen, verlaufKopf, verlaufsEintraege, zuGeschlossen,
 } from './logik'
 import type { Ablage, Geschlossen, Nutzungsquelle, Sicht } from './logik'
+import { mitteilen } from './app'
 import { z } from './zustand'
 import { nutzungZeile } from './logik'
 
@@ -371,6 +372,7 @@ export async function aendere($: EngineInterface, fn: (liste: Punkt[]) => Punkt[
   await update($, geschlossenA, g => geschlossenFuehren([...vorher, ...nachher].filter(p => p.status !== 'offen'), jetzt, g))
   await speichern($, true, verlaufsEintraege(vorher, nachher, jetzt))
   await zeigeStatus($)
+  await mitteilen($, vorher, nachher, jetzt).catch(() => undefined)
   // Was gerade geschlossen wurde, damit der Aufrufer davon erzaehlen kann.
   const zu = nachher.filter(p => p.status !== 'offen' && alt.get(p.id)?.status === 'offen')
   // Eine Zeile je geschlossenem Punkt im Archiv-Index (Verlaufsname = Tagesdatei, siehe punktIndexZeile).

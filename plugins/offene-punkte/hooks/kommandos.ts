@@ -316,6 +316,30 @@ export async function gedankeTun($: EngineInterface, nr: number, tun: 'senden' |
   return `G${nr}: ${vermerk}.`
 }
 
+/** Einen eigenen Punkt anlegen - /offen neu und das Kontextmenü der App. */
+export async function punktNotieren($: EngineInterface, text: string): Promise<string> {
+  const [alle, jetzt, ab] = await Promise.all([read($, punkteA), $.clock.now(), nummernAb($)])
+  const ids = new Set(alle.map(p => p.id))
+  let i = 0
+  let id: string
+  do id = `n${jetzt.toString(36)}${(i++).toString(36)}`
+  while (ids.has(id))
+  await aendere($, liste => nummerieren([...liste, notiz(text, id, jetzt, z.sitzung)], ab))
+  const neu = (await read($, punkteA)).find(p => p.id === id)
+  return neu === undefined ? 'Punkt nicht angelegt.' : `Punkt ${neu.nr ?? '?'} angelegt: „${neu.titel}“`
+}
+
+/** Einen Einfall in gedanken.md notieren - /offen gedanke und das Kontextmenü der App. */
+export async function gedankeNotieren($: EngineInterface, text: string): Promise<string> {
+  const g = await gedankenDatei($)
+  if (g === null) return 'Kein Ablageort für Gedanken.'
+  const nr = naechsteGedankenNr(g.d)
+  const neu: Gedanke = { nr, zeit: zeitText(await $.clock.now()), vermerk: 'offen', text }
+  g.d.gedanken.push(neu)
+  await gedankenSchreiben($, g.datei, g.d)
+  return `Gedanke G${nr} notiert: „${gedankeKurz(neu)}“ – /offen gedanke ${nr} senden|interview|punkt`
+}
+
 /** /offen mit Nummer: einen Punkt erledigen, verwerfen, zurueckstellen oder eine Antwort waehlen. */
 export async function offenKommando($: EngineInterface, args: string, quelle: 'befehl' | 'eingang' = 'befehl'): Promise<string | null> {
   // Vorab gestartete Sitzung, gerade umgezogen: erst den Stand des Projekts holen, sonst ueberschriebe der Befehl ihn.
@@ -349,26 +373,8 @@ export async function offenKommando($: EngineInterface, args: string, quelle: 'b
     await zeigeStatus($)
     return 'Liste der offenen Punkte geleert.'
   }
-  if (k.art === 'neu') {
-    const [alle, jetzt, ab] = await Promise.all([read($, punkteA), $.clock.now(), nummernAb($)])
-    const ids = new Set(alle.map(p => p.id))
-    let i = 0
-    let id: string
-    do id = `n${jetzt.toString(36)}${(i++).toString(36)}`
-    while (ids.has(id))
-    await aendere($, liste => nummerieren([...liste, notiz(k.text, id, jetzt, z.sitzung)], ab))
-    const neu = (await read($, punkteA)).find(p => p.id === id)
-    return neu === undefined ? 'Punkt nicht angelegt.' : `Punkt ${neu.nr ?? '?'} angelegt: „${neu.titel}“`
-  }
-  if (k.art === 'gedanke-neu') {
-    const g = await gedankenDatei($)
-    if (g === null) return 'Kein Ablageort für Gedanken.'
-    const nr = naechsteGedankenNr(g.d)
-    const neu: Gedanke = { nr, zeit: zeitText(await $.clock.now()), vermerk: 'offen', text: k.text }
-    g.d.gedanken.push(neu)
-    await gedankenSchreiben($, g.datei, g.d)
-    return `Gedanke G${nr} notiert: „${gedankeKurz(neu)}“ – /offen gedanke ${nr} senden|interview|punkt`
-  }
+  if (k.art === 'neu') return punktNotieren($, k.text)
+  if (k.art === 'gedanke-neu') return gedankeNotieren($, k.text)
   if (k.art === 'gedanken') {
     const g = await gedankenDatei($)
     const liste = (g?.d.gedanken ?? []).filter(x => gedankeZustand(x) !== 'verarbeitet')

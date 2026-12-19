@@ -66,6 +66,10 @@ export const z = {
   claudeKennt: '',
   // Sitzt ein Mensch davor? Unter claude -p oder dem SDK bleibt der Mod still: nur Datei und Marken.
   interaktiv: true,
+  // Laeuft die Sitzung in der Claude-App (nicht im Terminal)? Mitteilungen und Schlussfrage richten sich danach.
+  app: false,
+  // Option mitteilungen, von register gesetzt.
+  mitteilungen: true,
   // Kam die letzte Eingabe von einem Menschen (Tastatur, Handy) oder von einer Maschine (Peer-Nachricht,
   // Zeitplan, claude-webs Klaerung per tmux)? Nach Maschinen-Turns wird nicht ausgewertet und nichts altert.
   eingabeArt: 'mensch' as 'mensch' | 'maschine',
