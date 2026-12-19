@@ -58,6 +58,8 @@ export const z = {
   vorschlag: '',
   // Wo die Dateien liegen; einmal je Sitzung ermittelt.
   ort: null as Promise<{ ordner: string } | null> | null,
+  // Vorab gestartete Sitzung der Desktop-App (~/.claude/spares/…), noch nicht ins Projekt umgezogen: keine Ablage.
+  vorab: false,
   // Die eigene Sitzung: Punkte anderer Sitzungen im selben Projekt werden nicht gefragt.
   sitzung: '',
   // Welche Liste Claude zuletzt als Kontext bekam; leer nach /clear und nach einer Compaction.

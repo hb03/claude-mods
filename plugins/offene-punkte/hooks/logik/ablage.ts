@@ -10,6 +10,8 @@ import type { Geschlossen } from './punkte'
 export type Ablage = {
   punkte: Punkt[]
   ueberblick: string
+  /** Wann der Überblick geschrieben wurde (ab 0.20.1); fehlt bei älteren Dateien. */
+  ueberblickVom?: number
   /** Höchste je vergebene Nummer; fehlt bei älteren Dateien (dann die höchste in der Liste). */
   hoechsteNr?: number
   /** Geschlossene Punkte je Kennung (ab 0.17.2); fehlt bei älteren Dateien. */
@@ -45,7 +47,7 @@ export const zuletztFertig = (punkte: readonly Punkt[], n = 8): Punkt[] =>
 /** Die Daten für die nächste Sitzung und für claude-web (offen.json) - mit Fassung und Zeitpunkt des Schreibens. */
 export const ablageDaten = (a: Ablage, jetzt: number, installiert = '', plaene: readonly object[] = []): string =>
   JSON.stringify({
-    punkte: a.punkte, ueberblick: a.ueberblick, hoechsteNr: Math.max(a.hoechsteNr ?? 0, hoechsteNr(a.punkte)),
+    punkte: a.punkte, ueberblick: a.ueberblick, ...(a.ueberblick !== '' && (a.ueberblickVom ?? 0) > 0 ? { ueberblickVom: a.ueberblickVom } : {}), hoechsteNr: Math.max(a.hoechsteNr ?? 0, hoechsteNr(a.punkte)),
     ...(a.geschlossen !== undefined && Object.keys(a.geschlossen).length > 0 ? { geschlossen: a.geschlossen } : {}),
     version: laufend, stand: jetzt,
     // Pläne: nur Kurzfassung für claude-web, abgeleitet aus plaene/*.md und nie zurückgelesen.
@@ -59,7 +61,7 @@ export function ablageText(a: Ablage, jetzt: number): string {
   const liste = offene(zuruecknehmen(a.punkte))
   const fertig = zuletztFertig(a.punkte)
   const teile = [`# Offene Punkte\n\nStand: ${datum(jetzt)} ${uhrzeit(jetzt)} · wird von offene-punkte geschrieben, Änderungen hier gehen verloren.`]
-  if (a.ueberblick !== '') teile.push(`## Überblick\n\n${a.ueberblick}`)
+  if (a.ueberblick !== '') teile.push(`## Überblick\n\n${(a.ueberblickVom ?? 0) > 0 ? `_Vom ${datum(a.ueberblickVom!)} ${uhrzeit(a.ueberblickVom!)}_\n\n` : ''}${a.ueberblick}`)
   teile.push(liste.length === 0
     ? '## Offen\n\nNichts offen.'
     : '## Offen\n\n' + liste.map((p, i) => [
@@ -91,7 +93,7 @@ export function ablageLesen(inhalt: string): Ablage | null {
     return null
   }
   if (typeof d !== 'object' || d === null) return null
-  const roh = d as { punkte?: unknown; ueberblick?: unknown; hoechsteNr?: unknown; geschlossen?: unknown }
+  const roh = d as { punkte?: unknown; ueberblick?: unknown; ueberblickVom?: unknown; hoechsteNr?: unknown; geschlossen?: unknown }
   const punkte: Punkt[] = []
   for (const x of Array.isArray(roh.punkte) ? roh.punkte : []) {
     if (typeof x !== 'object' || x === null) continue
@@ -126,7 +128,7 @@ export function ablageLesen(inhalt: string): Ablage | null {
 
   const ab = typeof roh.hoechsteNr === 'number' ? roh.hoechsteNr : 0
   const liste = nummerieren(begrenzen(doppelteLoesen(punkte)), ab)
-  return { punkte: liste, ueberblick: text(roh.ueberblick, 2000), hoechsteNr: Math.max(ab, hoechsteNr(liste)), geschlossen: geschlossenLesen(roh.geschlossen) }
+  return { punkte: liste, ueberblick: text(roh.ueberblick, 2000), ueberblickVom: typeof roh.ueberblickVom === 'number' ? roh.ueberblickVom : 0, hoechsteNr: Math.max(ab, hoechsteNr(liste)), geschlossen: geschlossenLesen(roh.geschlossen) }
 }
 
 function autoLesen(x: unknown): { auto: { grund: string; zeit: number } } | undefined {
@@ -208,6 +210,12 @@ export function tagAnhaengen(monat: string, tag: string, tagesText: string): str
   const rumpf = tagesText.replace(/^# [^\n]*\n+(Was entschieden[^\n]*\n)?/, '').replace(/^## /gm, '### ').trim()
   return `${monat.trimEnd()}\n\n${marke}\n${rumpf}\n`
 }
+
+/**
+ * Vorab gestartete Sitzung der Desktop-App: sie wartet in ~/.claude/spares/spare-… und zieht erst mit der
+ * Übernahme ins Projekt um. Dort gibt es nichts abzulegen.
+ */
+export const istVorabOrdner = (wurzel: string): boolean => /[\\/]\.claude[\\/]spares[\\/]spare-[^\\/]+[\\/]*$/.test(wurzel)
 
 /** Ordnername für die Ablage außerhalb eines Git-Repos: der Projektpfad, lesbar. */
 export const ordnerName = (wurzel: string): string =>

@@ -727,8 +727,23 @@ describe('/offen übergabe', () => {
     await eingabe($, 'Zweite')
     expect(w.kontexte[0]).toContain('Stand der letzten Sitzung')
     expect(w.kontexte[0]).toContain('**Ziel:** Knopf bauen')
+    expect(w.kontexte[0]).toContain('geschrieben am 2026-10-14 21:40')
     expect(w.kontexte[1]).not.toContain('Stand der letzten Sitzung')
   })
+
+  for (const [name, alter, geht] of [['sechs Tage alt: geht mit', 6, true], ['acht Tage alt: bleibt draußen', 8, false], ['ohne Datum (vor 0.20.1): bleibt draußen', null, false]] as const) {
+    test(`Überblick der letzten Sitzung, ${name}`, async ($, on) => {
+      const uhr = mock.clock(on, { now: T_UEBERGABE })
+      const w = grundlageUebergabe(on)
+      w.dateien.set('/projekt/offene-punkte/offen.md', ablageText({
+        punkte: [], ueberblick: '- **Ziel:** Knopf bauen', ...(alter !== null ? { ueberblickVom: T_UEBERGABE - alter * 86_400_000 } : {}),
+      }, T_UEBERGABE - 1000))
+      await $.session.start({ cwd: '/projekt', surface: 'terminal', isInteractive: true } as never)
+      await uhr.settle()
+      await eingabe($, 'Neue Frage')
+      expect((w.kontexte[0] ?? '').includes('**Ziel:** Knopf bauen')).toBe(geht)
+    })
+  }
 })
 
 describe('/offen alle weg|erledigt', () => {

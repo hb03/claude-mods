@@ -5,7 +5,7 @@ import type { Punkt } from '../types'
 import {
   LEBT_MS, SPERRE_ALT_MS, abgleichen, ablageDaten, ablageLesen, ablageText, alteReste, alteVerlaeufe, ausnahmeErgaenzen, befehlEntfernen,
   befehlFreigeben, befehlSperren, befehlVerschieben, datum, entscheidungenAus, fragbar, geschlossenFuehren, hoechsteImVerlauf, hoechsteNr,
-  installierteVersion, laufendeVersion, laufendeVersionSetzen, manifestVersion, monatsKopf, hauptRepoAus, neuerAlsLaufend, ordnerName, statuszeile, stempeln,
+  installierteVersion, istVorabOrdner, laufendeVersion, laufendeVersionSetzen, manifestVersion, monatsKopf, hauptRepoAus, neuerAlsLaufend, ordnerName, statuszeile, stempeln,
   indexErgaenzen, punktIndexZeile, tagAnhaengen, uebernehmen, verlaufKopf, verlaufsEintraege, zuGeschlossen,
 } from './logik'
 import type { Ablage, Geschlossen, Nutzungsquelle, Sicht } from './logik'
@@ -18,6 +18,7 @@ const punkteA = atom({ plugin: 'offene-punkte', key: 'punkte' } as const, [])
 const hoechsteA = atom({ plugin: 'offene-punkte', key: 'hoechsteNr' } as const, 0)
 const prueftA = atom({ plugin: 'offene-punkte', key: 'prueft' } as const, false)
 const ueberblickA = atom({ plugin: 'offene-punkte', key: 'ueberblick' } as const, '')
+const ueberblickVomA = atom({ plugin: 'offene-punkte', key: 'ueberblickVom' } as const, 0)
 const geschlossenA = atom({ plugin: 'offene-punkte', key: 'geschlossen' } as const, {} as Geschlossen)
 
 export async function sicht($: EngineInterface): Promise<Sicht> {
@@ -55,6 +56,10 @@ async function zaehlerHeben($: EngineInterface, n: number) {
  */
 async function ermittleOrt($: EngineInterface): Promise<{ ordner: string } | null> {
   const wurzel = (await $.session.root()).replace(/[\\/]+$/, '')
+  if (istVorabOrdner(wurzel)) {
+    z.vorab = true
+    return null
+  }
   const git = await $.fs.stat(`${wurzel}/.git`).catch(() => undefined)
   if (git?.kind === 'dir') {
     const datei = `${wurzel}/.git/info/exclude`
@@ -93,6 +98,10 @@ export function ablageOrt($: EngineInterface) {
   z.ort ??= ermittleOrt($).catch(fehler => {
     $.ui.log(`offene-punkte: kein Ablageort (${String(fehler)})`)
     return null
+  }).then(o => {
+    // Vorab gestartet: nicht merken, die Sitzung zieht noch ins Projekt um (siehe nachladen).
+    if (o === null && z.vorab) z.ort = null
+    return o
   })
   return z.ort
 }
@@ -201,8 +210,8 @@ export async function speichern($: EngineInterface, mitAbgleich = true, verlauf:
     await zaehlerHeben($, hoechsteNr(liste))
     const geschlossen = geschlossenFuehren(liste, jetzt, await read($, geschlossenA))
     await update($, geschlossenA, () => geschlossen)
-    const [punkte, ueberblick, h] = await Promise.all([read($, punkteA), read($, ueberblickA), read($, hoechsteA)])
-    const daten = { punkte, ueberblick, hoechsteNr: h, geschlossen }
+    const [punkte, ueberblick, ueberblickVom, h] = await Promise.all([read($, punkteA), read($, ueberblickA), read($, ueberblickVomA), read($, hoechsteA)])
+    const daten = { punkte, ueberblick, ueberblickVom, hoechsteNr: h, geschlossen }
     // Die Pläne frisch aus ihren Dateien (nur Kurzfassung in offen.json).
     const planAnzeige = z.planQuelle !== null ? await z.planQuelle().catch(() => null) : null
     if (planAnzeige !== null) z.planStatus = planAnzeige.status
@@ -225,6 +234,14 @@ export async function speichern($: EngineInterface, mitAbgleich = true, verlauf:
 export async function nachladen($: EngineInterface) {
   const o = await ablageOrt($)
   if (o === null) return
+  // Vorab gestartet und jetzt im Projekt: was beim Start ausfiel, hier nachholen.
+  if (z.vorab) {
+    z.vorab = false
+    z.lebtGeschrieben = 0
+    await lebenszeichen($)
+    await laden($)
+    await zaehlerLaden($)
+  }
   const datei = `${o.ordner}/offen.md`
   const st = await $.fs.stat(datei).catch(() => undefined)
   if (st === undefined || st.mtimeMs === z.dateiStand) return
@@ -385,6 +402,7 @@ export async function laden($: EngineInterface) {
   const lebend = await lebende($)
   await update($, punkteA, () => uebernehmen(zuGeschlossen(a.punkte, geschlossen), z.sitzung, undefined, lebend))
   await update($, ueberblickA, () => a.ueberblick)
+  await update($, ueberblickVomA, () => a.ueberblickVom ?? 0)
   await zeigeStatus($)
   const n = fragbar(await read($, punkteA), await sicht($)).length
   if (n > 0) $.ui.toast(n === 1 ? '1 offener Punkt aus der letzten Sitzung übernommen · /offen' : `${n} offene Punkte aus der letzten Sitzung übernommen · /offen`)

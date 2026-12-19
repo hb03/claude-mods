@@ -164,11 +164,11 @@ export const HINWEIS_BLOCK = `Plugin offene-punkte: Was der Nutzer leicht übers
 Frage, ein Satz?
 a) Empfehlung (höchstens 6 Wörter)
 b) Alternative (endet auf ":": Nutzer ergänzt Text)
-c) weitere Möglichkeit (optional, bis d)
+c) weitere (optional, bis d)
 info: warum offen, ein Satz (kann entfallen)
 anleitung: nur bei Aufgaben, alle Befehle, Pfade, Werte wörtlich; Befehle als Zeilen mit "$ "
 \`\`\`
-Mehrere Punkte je ab "# "; bestehenden ändern mit "# #<Nr> Titel" (nur geänderte Zeilen). Zwei bis vier Möglichkeiten a bis d (bei Ja/Nein nur zwei), Empfehlung immer als a); kombinierbare Auswahlen (welche von mehreren) mit "| mehrfach" in der Kopfzeile; Später, Erledigt, Nicht relevant und eigene Antwort gibt es immer. Kein Punkt für eine gleich beantwortete Rückfrage, "neu starten?", eigene Prüfungen oder folgenlose Angebote. Schließen mit „erledigt: #<Nr>“ (auch „erledigt: #3, #5“) oder „überholt: #<Nr> – Grund“. Nummern nur aus „Offene Punkte“ oder der Rückmeldung des Plugins, nie raten oder hochzählen; ohne Nummer „erledigt: Titel“. Antwortet der Nutzer („Zum offenen Punkt #<Nr> …“): umgesetzt, dann erledigt, sonst mit „# #<Nr> Titel“ wieder öffnen. Handlungen des Nutzers nur als Absicht. Punkte immer mit #<Nr>, Seiten der Projekt-Webseite mit voller Adresse.`
+Mehrere Punkte je ab "# "; bestehenden ändern mit "# #<Nr> Titel" (nur geänderte Zeilen). Zwei bis vier Möglichkeiten (bei Ja/Nein nur zwei), Empfehlung immer als a); kombinierbare mit "| mehrfach" in der Kopfzeile; Später, Erledigt, Nicht relevant und eigene Antwort gibt es immer. Kein Punkt für eine gleich beantwortete Rückfrage, "neu starten?", eigene Prüfungen oder folgenlose Angebote. Schließen mit „erledigt: #<Nr>“ (auch „erledigt: #3, #5“) oder „überholt: #<Nr> – Grund“. Nummern nur aus „Offene Punkte“ oder der Rückmeldung des Plugins, nie raten oder hochzählen; ohne Nummer „erledigt: Titel“. Antwortet der Nutzer („Zum offenen Punkt #<Nr> …“): umgesetzt, dann erledigt, sonst mit „# #<Nr> Titel“ wieder öffnen. Handlungen des Nutzers nur als Absicht. Punkte immer mit #<Nr>, Seiten der Projekt-Webseite mit voller Adresse.`
 
 /** Hinweis bei Auswertung „claude“: Claude legt Punkte selbst an, statt dass Haiku jede Antwort liest. */
 /**
@@ -237,7 +237,7 @@ export function ueberblickAus(antwort: string): string {
 }
 
 /** Nach so vielen fertigen Menschen-Turns schreibt Haiku den Überblick neu (auch nach jeder Compaction). */
-export const UEBERBLICK_NACH = 12
+export const UEBERBLICK_NACH = 20
 
 /** So viel vom Verlauf bekommt Haiku für den Überblick (der Schluss zählt am meisten). */
 export const MAX_VERLAUF = 10_000

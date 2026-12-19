@@ -121,6 +121,8 @@ declare module 'claude-code' {
       ausgeblendet: boolean
       /** Laufender Überblick über die Sitzung (Markdown), bei jeder Auswertung fortgeschrieben. */
       ueberblick: string
+      /** Wann der Überblick geschrieben wurde (ms); 0: unbekannt (Dateien vor 0.20.1). */
+      ueberblickVom: number
       /** Punkt, zu dem gerade eine eigene Antwort getippt wird (leer: keiner). */
       eigene: string
       /** Punkt, zu dem gerade gewählt wird, wie lange er zurückgelegt wird (leer: keiner). */

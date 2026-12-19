@@ -2,7 +2,7 @@
 import type { On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { hauptRepoAus } from '../hooks/logik'
+import { ablageText, hauptRepoAus, istVorabOrdner } from '../hooks/logik'
 import type { Eng } from './helfer'
 import { befehl, pfad } from './helfer'
 
@@ -11,7 +11,9 @@ const T = new Date(2026, 11, 8, 10, 12).getTime()
 type Git = { common: string | null; ohnePathFormat?: boolean }
 
 /** root: Startordner der Sitzung; gitDatei: .git dort ist eine Datei (Worktree), sonst fehlt es (Unterordner). */
-function welt(on: On, root: string, git: Git, istRepo = false) {
+function welt(on: On, root: string | { pfad: string }, git: Git, istRepo = false) {
+  // Als Objekt: der Startordner kann sich während des Tests ändern (Umzug einer vorab gestarteten Sitzung).
+  const wo = () => (typeof root === 'string' ? root : root.pfad)
   const dateien = new Map<string, string>()
   const befehle: string[][] = []
   on('ui.status', () => ({ value: undefined }) as never)
@@ -22,14 +24,14 @@ function welt(on: On, root: string, git: Git, istRepo = false) {
   on('prompt.context', (_, e) => ({ blocks: e.blocks }) as never)
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('session.start', (_, e) => ({ cwd: e.cwd }) as never)
-  on('session.root', () => ({ value: root }) as never)
+  on('session.root', () => ({ value: wo() }) as never)
   on('session.id', () => ({ value: 'A' }) as never)
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? '/home/x' : undefined }) as never)
   on('fs.exists', (_, e) => ({ value: dateien.has(pfad(e.path)) || /\/offene-punkte$/.test(pfad(e.path)) }) as never)
   on('fs.stat', (_, e) => {
     const p = pfad(e.path)
-    if (istRepo && p === `${root}/.git`) return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false } } as never
-    if (!istRepo && git.common !== null && p === `${root}/.git` && root.includes('wt')) return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } } as never
+    if (istRepo && p === `${wo()}/.git`) return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false } } as never
+    if (!istRepo && git.common !== null && p === `${wo()}/.git` && wo().includes('wt')) return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } } as never
     throw new Error('ENOENT')
   })
   on('fs.read', (_, e) => {
@@ -112,4 +114,51 @@ test('Hauptrepo selbst (.git ist ein Ordner): unverändert, git wird nicht gefra
   await lege($, on)
   expect([...w.dateien.keys()].some(k => k.startsWith('/home/m/proj/offene-punkte/offen.md'))).toBe(true)
   expect(w.befehle.some(b => b.includes('--git-common-dir'))).toBe(false)
+})
+
+describe('vorab gestartete Sitzung der Desktop-App', () => {
+  test('istVorabOrdner', () => {
+    expect(istVorabOrdner('C:\\Users\\x\\.claude\\spares\\spare-KGNgPi')).toBe(true)
+    expect(istVorabOrdner('/home/x/.claude/spares/spare-1')).toBe(true)
+    expect(istVorabOrdner('/home/x/.claude')).toBe(false)
+    expect(istVorabOrdner('/home/x/spares/spare-1')).toBe(false)
+  })
+
+  test('im spare-Ordner entsteht nichts; nach dem Umzug kommen Liste, Überblick und Lebenszeichen', async ($, on) => {
+    const ort = { pfad: '/home/x/.claude/spares/spare-1' }
+    const w = welt(on, ort, { common: null })
+    on('prompt.submit', (_, e) => ({ text: e.text, context: e.context }) as never)
+    const projekt = '/home/x/.claude/offene-punkte/home-m-proj'
+    w.dateien.set(`${projekt}/offen.md`, ablageText({
+      punkte: [{ id: 'a', nr: 4, titel: 'Alt', frage: 'Alt?', info: '', art: 'entscheidung', anleitung: '', optionen: [], status: 'offen', zurueckgestellt: 0, erstellt: T - 1000, sitzung: 'weg' }],
+      ueberblick: '- **Ziel:** Umzug', ueberblickVom: T - 1000, hoechsteNr: 4,
+    }, T - 1000))
+    const uhr = mock.clock(on, { now: T })
+    await start($)
+    await uhr.settle()
+    expect([...w.dateien.keys()]).toEqual([`${projekt}/offen.md`])
+
+    ort.pfad = '/home/m/proj'
+    const r = (await $.prompt.submit({ text: 'Hallo', origin: { kind: 'composer' } } as never)) as { context?: string[] }
+    await uhr.settle()
+    expect((r.context ?? []).join('\n')).toContain('#4 Alt')
+    expect(w.dateien.has(`${projekt}/.sitzungen/A`)).toBe(true)
+    expect([...w.dateien.keys()].some(k => k.includes('spare'))).toBe(false)
+    expect(await befehl($, '')).toContain('**Ziel:** Umzug')
+  })
+
+  test('erster Schritt nach dem Umzug ist ein Befehl: der Überblick des Projekts bleibt erhalten', async ($, on) => {
+    const ort = { pfad: '/home/x/.claude/spares/spare-1' }
+    const w = welt(on, ort, { common: null })
+    const datei = '/home/x/.claude/offene-punkte/home-m-proj/offen.md'
+    w.dateien.set(datei, ablageText({ punkte: [], ueberblick: '- **Ziel:** Umzug', ueberblickVom: T - 1000, hoechsteNr: 4 }, T - 1000))
+    const uhr = mock.clock(on, { now: T })
+    await start($)
+    await uhr.settle()
+    ort.pfad = '/home/m/proj'
+    await befehl($, 'neu Ein Punkt')
+    await uhr.settle()
+    expect(w.dateien.get(datei)).toContain('**Ziel:** Umzug')
+    expect(w.dateien.get(datei)).toContain('### 5. Ein Punkt')
+  })
 })

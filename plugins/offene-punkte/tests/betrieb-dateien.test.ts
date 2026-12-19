@@ -185,7 +185,19 @@ test('Punkte landen in offen.md, Antworten mit Abwägung im Tagesverlauf, die Au
   const ui = await $.ui.mount(band('terminal') as never)
   expect(await ui.find({ type: 'Text', text: /■ Blockiert/ })).toBeDefined()
   // Abgesetzt: roter Rahmen um die Frage; die Auswahl zeigt "bitte wählen" statt "none".
-  const rahmen = (await ui.find({ type: 'Box' })) as { props?: { borderStyle?: string; borderColor?: string } } | undefined
+  // Claude Code legt seit Kurzem eine eigene Box um das Band: der Rahmen ist die erste Box mit borderStyle.
+  type Knoten = { props?: { borderStyle?: string; borderColor?: string }; children?: unknown[] }
+  const mitRahmen = (k: unknown): Knoten | undefined => {
+    if (typeof k !== 'object' || k === null) return undefined
+    const x = k as Knoten
+    if (x.props?.borderStyle !== undefined) return x
+    for (const c of x.children ?? []) {
+      const r = mitRahmen(c)
+      if (r !== undefined) return r
+    }
+    return undefined
+  }
+  const rahmen = mitRahmen(await ui.find({ type: 'Box' }))
   expect([rahmen?.props?.borderStyle, rahmen?.props?.borderColor]).toEqual(['round', 'red'])
   const sel = await ui.find({ type: 'Select' })
   expect((sel as { props?: { value?: string } }).props?.value).toBe('__keine')

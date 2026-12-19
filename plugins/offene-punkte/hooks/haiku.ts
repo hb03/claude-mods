@@ -4,7 +4,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Punkt } from '../types'
 import {
   ABGLEICH_AUFTRAG, ABGLEICH_TAKT_MS, NACHFASSEN_AUFTRAG, PLAN_ABGLEICH_ZUSATZ, liesPlanAbgleich, planAbgleichAnfrage, abgleichAnfrage, abgleichAnwenden, abgleichFaellig, abgleichKandidaten, anfrage,
-  kostenZeile, lies, liesAbgleich, offene, ueberblickAnfrage, ueberblickAus, veraltetSchliessen, zuletztGeschlossen, zusammenfuehren,
+  kostenZeile, lies, liesAbgleich, offene, ueberblickAnfrage, ueberblickAus, ueberblickGilt, veraltetSchliessen, zuletztGeschlossen, zusammenfuehren,
 } from './logik'
 import type { Nachricht } from './logik'
 import { z } from './zustand'
@@ -16,6 +16,7 @@ import { planAbgleichAnwenden, planAbgleichKandidatenLesen, planPruefen } from '
 const punkteA = atom({ plugin: 'offene-punkte', key: 'punkte' } as const, [])
 const prueftA = atom({ plugin: 'offene-punkte', key: 'prueft' } as const, false)
 const ueberblickA = atom({ plugin: 'offene-punkte', key: 'ueberblick' } as const, '')
+const ueberblickVomA = atom({ plugin: 'offene-punkte', key: 'ueberblickVom' } as const, 0)
 
 /** Darf der Mod gerade Haiku rufen? Nicht ohne Menschen davor und nicht, wenn das 5-Stunden-Fenster fast voll ist. */
 async function haikuErlaubt($: EngineInterface): Promise<boolean> {
@@ -73,7 +74,7 @@ export async function abgleich($: EngineInterface, anlass: 'start' | 'takt') {
     const r = await haiku($, 'abgleich', {
       model: z.modell,
       system: [{ text: ABGLEICH_AUFTRAG, cache: true }, ...(planKand.length > 0 ? [{ text: PLAN_ABGLEICH_ZUSATZ, cache: true }] : [])],
-      prompt: abgleichAnfrage(kandidaten, { commits, ueberblick: await read($, ueberblickA), entschieden: await entscheidungenSeit($, seit * 1000) })
+      prompt: abgleichAnfrage(kandidaten, { commits, ueberblick: await geltenderUeberblick($), entschieden: await entscheidungenSeit($, seit * 1000) })
         + (planKand.length > 0 ? `
 
 ${planAbgleichAnfrage(planKand)}` : ''),
@@ -128,6 +129,12 @@ export function abgleichPlanen($: EngineInterface) {
   })
 }
 
+/** Der Ueberblick, solange er als Stand taugt (UEBERBLICK_GILT_MS); ein alter fuehrte Haiku in die Irre. */
+async function geltenderUeberblick($: EngineInterface): Promise<string> {
+  const [u, vom, jetzt] = await Promise.all([read($, ueberblickA), read($, ueberblickVomA), $.clock.now()])
+  return ueberblickGilt(vom, jetzt) ? u : ''
+}
+
 /**
  * Schreibt den Ueberblick neu - aus dem eigenen Verlauf ($.session.messages(): nur die Texte, keine
  * Tool-Ergebnisse) per Haiku. Ein Fork des Hauptmodells laese dafuer den ganzen Kontext zum Preis des
@@ -144,7 +151,7 @@ export async function ueberblickErneuern($: EngineInterface, anlass: string): Pr
     // Auf Wunsch (/offen ueberblick) und nach einer Compaction (der Verlauf ist ein anderer) ganz neu,
     // sonst fortschreiben: alter Ueberblick plus die Nachrichten seither - rund ein Drittel der Tokens.
     const ganz = anlass === 'befehl' || anlass === 'compaction'
-    const a = ueberblickAnfrage(liste, ganz ? '' : await read($, ueberblickA), z.ueberblickBis, z.fortgeschrieben)
+    const a = ueberblickAnfrage(liste, ganz ? '' : await geltenderUeberblick($), z.ueberblickBis, z.fortgeschrieben)
     if (a === null) return ''
     const r = await haiku($, 'ueberblick', {
       model: z.modell,
@@ -161,7 +168,9 @@ export async function ueberblickErneuern($: EngineInterface, anlass: string): Pr
     }
     const u = ueberblickAus(r.text)
     if (u === '') return ''
+    const jetzt = await $.clock.now()
     await update($, ueberblickA, () => u)
+    await update($, ueberblickVomA, () => jetzt)
     z.ueberblickBis = liste.length
     z.fortgeschrieben = a.modus === 'fort' ? z.fortgeschrieben + 1 : 0
     await speichern($)

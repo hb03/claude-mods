@@ -53,6 +53,7 @@ export const register: Register = (on, options) => {
   z.budgetGrenze = Number(options.haikuBisProzent ?? BUDGET_GRENZE) || BUDGET_GRENZE
   z.laeuft = false
   z.ort = null
+  z.vorab = false
   z.zeitgeber = null
   unterwegs.clear()
   z.sitzung = ''

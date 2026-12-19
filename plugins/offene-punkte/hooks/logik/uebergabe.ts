@@ -93,8 +93,14 @@ export function uebergabeKontext(text: string, datei: string, archiv: string): s
   return `Übergabe aus der vorigen Sitzung in diesem Projekt (Plugin offene-punkte, /offen übergabe). Sie ist dein Ausgangsstand: Knüpft die Nachricht des Nutzers daran an, arbeite dort weiter, wo sie aufhört; sonst nur Hintergrund. Datei: ${datei} · ältere Übergaben: ${archiv}/index.md\n\n${text.trim()}`
 }
 
+/** So lange gilt ein Überblick als Stand; danach bekommt ihn niemand mehr mit (er bleibt in offen.md stehen). */
+export const UEBERBLICK_GILT_MS = 7 * 86_400_000
+
+/** Ohne Zeitpunkt (Dateien vor 0.20.1) ist das Alter unbekannt: gilt als veraltet. */
+export const ueberblickGilt = (vom: number, jetzt: number): boolean => vom > 0 && jetzt - vom <= UEBERBLICK_GILT_MS
+
 /** Ohne wartende Übergabe: der Überblick der letzten Sitzung, einmal und als Hintergrund. */
-export function ueberblickKontext(ueberblick: string, archiv: string | null): string {
+export function ueberblickKontext(ueberblick: string, vom: number, archiv: string | null): string {
   const mehr = archiv !== null ? `\nÜbergaben früherer Sitzungen: ${archiv}/index.md` : ''
-  return `Stand der letzten Sitzung in diesem Projekt (Überblick von offene-punkte, nur Hintergrund – nicht darauf eingehen, wenn die Nachricht etwas anderes will):\n${ueberblick.trim()}${mehr}`
+  return `Stand der letzten Sitzung in diesem Projekt (Überblick von offene-punkte, geschrieben am ${datum(vom)} ${uhrzeit(vom)}, nur Hintergrund – nicht darauf eingehen, wenn die Nachricht etwas anderes will):\n${ueberblick.trim()}${mehr}`
 }

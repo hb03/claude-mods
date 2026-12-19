@@ -6,7 +6,7 @@ import {
   EINGANG_RUHE_MS, EINGANG_TAKT_MS, EINGANG_WACH_MS, UEBERGABE, abgelehnteAenderungen, aenderungenZuIds, ausstehende, befehlEntfernen,
   befehlVerschieben, eingangZeilen, fragbar, fremd, gedankeBitte, gedankeKurz, gedankenLesen, gedankenPruefBitte, gedankenText, gedankeZustand,
   geschlossenFuehren, indexZeile, klaerungsBitte, kommando, kostenAuswerten, naechsteGedankenNr, nichtsFragbar, notiz, nummerieren, offene,
-  ruheVermerk, ueberblickKontext, uebergabeDateien, uebergabeIndex, uebergabeKontext, uebergabeName, uebergabeText, zeitText, zusammenfuehren,
+  ruheVermerk, ueberblickGilt, ueberblickKontext, uebergabeDateien, uebergabeIndex, uebergabeKontext, uebergabeName, uebergabeText, zeitText, zusammenfuehren,
 } from './logik'
 import type { Auswertung, Gedanke, GedankenDatei, Geschlossen, NrAenderung } from './logik'
 import { AKTUELL, ANS_ENDE, ERLEDIGT, RUHE, VERWERFEN, WARTET, z } from './zustand'
@@ -21,6 +21,7 @@ import { archivIndexAufbauen, planBefehl } from './plaene'
 // nimmt an read/update nur Referenzen aus derselben Datei (kein Import).
 const punkteA = atom({ plugin: 'offene-punkte', key: 'punkte' } as const, [])
 const ueberblickA = atom({ plugin: 'offene-punkte', key: 'ueberblick' } as const, '')
+const ueberblickVomA = atom({ plugin: 'offene-punkte', key: 'ueberblickVom' } as const, 0)
 const abschickenA = atom({ plugin: 'offene-punkte', key: 'abschicken' } as const, { sekunden: 0, inEingabe: false })
 const gedankenStandA = atom({ plugin: 'offene-punkte', key: 'gedankenStand' } as const, 0)
 const geschlossenA = atom({ plugin: 'offene-punkte', key: 'geschlossen' } as const, {} as Geschlossen)
@@ -124,10 +125,11 @@ export async function startKontext($: EngineInterface): Promise<string> {
       .catch(fehler => $.ui.log(`offene-punkte: ${WARTET} nicht geleert (${String(fehler)})`))
     if (text !== '') return uebergabeKontext(text, datei, archiv)
   }
-  const u = await read($, ueberblickA)
-  if (u === '') return ''
+  const [u, vom, jetzt] = await Promise.all([read($, ueberblickA), read($, ueberblickVomA), $.clock.now()])
+  // Zu alt (oder ohne Datum): „Als Nächstes“ von vor Wochen schadet mehr, als es hilft.
+  if (u === '' || !ueberblickGilt(vom, jetzt)) return ''
   const mitArchiv = (await uebergabenIn($, archiv)).length > 0
-  return ueberblickKontext(u, mitArchiv ? archiv : null)
+  return ueberblickKontext(u, vom, mitArchiv ? archiv : null)
 }
 
 /** Sagt in einer neuen Unterhaltung, dass eine Uebergabe bereitliegt. */
@@ -316,6 +318,8 @@ export async function gedankeTun($: EngineInterface, nr: number, tun: 'senden' |
 
 /** /offen mit Nummer: einen Punkt erledigen, verwerfen, zurueckstellen oder eine Antwort waehlen. */
 export async function offenKommando($: EngineInterface, args: string, quelle: 'befehl' | 'eingang' = 'befehl'): Promise<string | null> {
+  // Vorab gestartete Sitzung, gerade umgezogen: erst den Stand des Projekts holen, sonst ueberschriebe der Befehl ihn.
+  if (z.vorab) await nachladen($).catch(() => undefined)
   const k = kommando(args)
   if (k.art !== 'fehler') void nutzung($, quelle, k.art === 'punkt' ? k.tun : k.art === 'gedanke' ? `gedanke-${k.tun}` : k.art).catch(() => undefined)
   if (k.art === 'liste') return null
@@ -340,6 +344,7 @@ export async function offenKommando($: EngineInterface, args: string, quelle: 'b
     await update($, geschlossenA, g => geschlossenFuehren(weg, jetzt, g))
     await update($, punkteA, () => [])
     await update($, ueberblickA, () => '')
+    await update($, ueberblickVomA, () => 0)
     await speichern($, false)
     await zeigeStatus($)
     return 'Liste der offenen Punkte geleert.'
