@@ -71,3 +71,40 @@ export const istAppEreignis = (text: string): boolean => /^\s*<(ci-monitor-event
 
 /** Zusatz zum Block-Hinweis in der App: die Schlussfrage hat dort schon Knoepfe. */
 export const HINWEIS_APP = `In dieser App bekommt eine Frage, die allein in der letzten Zeile deiner Antwort steht, schon Antwort-Knöpfe. Frag dasselbe nie doppelt: Für diese eine Schlussfrage schreibst du keinen offen-Block. Den Block nimmst du für alles Weitere, vor allem für Aufgaben des Nutzers und für Entscheidungen, die auch später oder in der nächsten Sitzung noch offen sein müssen; steht ein Block da, entfällt die Schlussfrage.`
+
+/** Ein Auftrag an das PowerShell-Skript: `at` gesetzt = Windows zeigt die Meldung zu dieser Zeit, sonst sofort. */
+export type MeldungAuftrag = { weg: string[]; zeigen: { key: string; titel: string; text: string; at?: number }[] }
+
+export const meldungAuftrag = (meldungen: readonly Mitteilung[], weg: readonly string[]): MeldungAuftrag => ({
+  weg: [...weg],
+  zeigen: meldungen.map(m => ({
+    key: m.optionen.key, titel: m.optionen.title.slice(0, 200), text: m.text.slice(0, 300),
+    ...(m.optionen.at !== undefined ? { at: m.optionen.at } : {}),
+  })),
+})
+
+// Absender ist Windows PowerShell: ein Absender muss Windows bekannt sein, und die Claude-App gehoert uns nicht.
+// Ohne doppelte Anfuehrungszeichen, damit die Uebergabe als Argument sicher ist. Texte kommen nur ueber die Umgebung.
+// Gleicher Schluessel ersetzt: alles Genannte wird erst aus Plan und Benachrichtigungscenter genommen.
+const MELDE_SKRIPT = [
+  `$ErrorActionPreference='Stop'`,
+  `[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]`,
+  `$id='{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe'; $gr='offene-punkte'`,
+  `$m=[Windows.UI.Notifications.ToastNotificationManager]; $n=$m::CreateToastNotifier($id)`,
+  `$a=ConvertFrom-Json $env:OFFENE_PUNKTE_MELDUNG`,
+  `$alle=@($a.weg)+@($a.zeigen | ForEach-Object { $_.key })`,
+  `foreach($g in @($n.GetScheduledToastNotifications())){ if($g.Group -eq $gr -and $alle -contains $g.Tag){ $n.RemoveFromSchedule($g) } }`,
+  `foreach($k in $alle){ if($k){ try{ $m::History.Remove($k,$gr,$id) }catch{} } }`,
+  `foreach($p in @($a.zeigen)){ if(-not $p){ continue }`,
+  `$x=$m::GetTemplateContent('ToastText02'); $t=$x.GetElementsByTagName('text')`,
+  `[void]$t.Item(0).AppendChild($x.CreateTextNode($p.titel)); [void]$t.Item(1).AppendChild($x.CreateTextNode($p.text))`,
+  `if($p.at){ $s=[Windows.UI.Notifications.ScheduledToastNotification]::new($x,[DateTimeOffset]::FromUnixTimeMilliseconds([long]$p.at)); $s.Tag=$p.key; $s.Group=$gr; $n.AddToSchedule($s) }`,
+  `else{ $s=[Windows.UI.Notifications.ToastNotification]::new($x); $s.Tag=$p.key; $s.Group=$gr; $n.Show($s) } }`,
+  `Start-Sleep -Milliseconds 300`,
+].join('\n')
+
+/** Windows PowerShell 5.1, nicht pwsh: nur sie kennt die Windows-Schnittstellen von Haus aus. */
+export const befehlMeldung = (auftrag: MeldungAuftrag): { argv: string[]; env: Record<string, string> } => ({
+  argv: ['powershell.exe', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', MELDE_SKRIPT],
+  env: { OFFENE_PUNKTE_MELDUNG: JSON.stringify(auftrag) },
+})

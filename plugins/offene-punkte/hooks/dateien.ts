@@ -9,7 +9,7 @@ import {
   indexErgaenzen, punktIndexZeile, tagAnhaengen, uebernehmen, verlaufKopf, verlaufsEintraege, zuGeschlossen,
 } from './logik'
 import type { Ablage, Geschlossen, Nutzungsquelle, Sicht } from './logik'
-import { mitteilen } from './app'
+import { mitteilen, windowsHost } from './app'
 import { z } from './zustand'
 import { nutzungZeile } from './logik'
 
@@ -105,10 +105,6 @@ export function ablageOrt($: EngineInterface) {
     return o
   })
   return z.ort
-}
-
-export function windowsHost($: EngineInterface): Promise<boolean> {
-  return (z.istWindows ??= $.env.get('OS').then(os => os === 'Windows_NT').catch(() => false))
 }
 
 function schlafen($: EngineInterface, ms: number): Promise<void> {

@@ -30,7 +30,7 @@ import {
   aufnehmen, eingangLesen, eingangPlanen, gedankeNotieren, gedankenDatei, gedankeTun, gedankeVermerken, offenKommando, punkteEintragen, punktNotieren, startKontext,
   uebergabeAnkuendigen, wiederOeffnen,
 } from './kommandos'
-import { appErkennen, mitteilen } from './app'
+import { appErkennen, mitteilen, nutzerIstDa } from './app'
 import { planBalken, widget } from './desktop'
 import { kopf, kurzbefehle, optionenText, wahl } from './oberflaeche'
 import { nutzung } from './dateien'
@@ -78,6 +78,7 @@ export const register: Register = (on, options) => {
   z.vorab = false
   z.zeitgeber = null
   unterwegs.clear()
+  nutzerIstDa()
   z.sitzung = ''
   z.claudeKennt = ''
   z.interaktiv = true
@@ -278,7 +279,10 @@ export const register: Register = (on, options) => {
     }
     // claude-webs Klaerung kommt per tmux wie getippt an: wie eine Maschine behandeln.
     z.eingabeArt = istMaschinenEingabe(e.text) ? 'maschine' : 'mensch'
-    if (z.eingabeArt === 'mensch') z.letzterMensch = await $.clock.now()
+    if (z.eingabeArt === 'mensch') {
+      nutzerIstDa()
+      z.letzterMensch = await $.clock.now()
+    }
     // Selbst abgeschickt (z. B. Enter auf die vorgelegten Antworten): kein Countdown mehr.
     z.vorschlag = ''
     z.ticker?.cancel()
@@ -337,6 +341,7 @@ export const register: Register = (on, options) => {
 
   // Tippt der Nutzer in die vorgelegten Antworten, laeuft kein Countdown mehr: er schickt selbst ab.
   on('prompt.edit', async ($, e, next) => {
+    nutzerIstDa()
     if (z.ticker !== null && z.vorschlag !== '') {
       z.vorschlag = ''
       await anhalten($)

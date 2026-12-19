@@ -27,6 +27,8 @@ export const KLAEREN = '__klaeren'
 export const ABSCHICKEN_NACH = 5
 // Gerade abgeschickt, Antwort der Engine steht noch aus: nicht ein zweites Mal senden.
 export const unterwegs = new Set<string>()
+// Windows: verzoegerte Mitteilungen, die noch nicht gezeigt sind, nach Schluessel.
+export const meldeUhren = new Map<string, Timer>()
 // In uebergaben/: der Name der Uebergabe, die die naechste neue Unterhaltung bekommt (leer: keine).
 export const WARTET = 'wartet.txt'
 /** Die Fristen fuer „Spaeter“, in der Reihenfolge der Auswahl. */
@@ -70,6 +72,8 @@ export const z = {
   app: false,
   // Option mitteilungen, von register gesetzt.
   mitteilungen: true,
+  // Aufrufe fuer Windows-Meldungen laufen nacheinander.
+  meldeKette: Promise.resolve() as Promise<void>,
   // Kam die letzte Eingabe von einem Menschen (Tastatur, Handy) oder von einer Maschine (Peer-Nachricht,
   // Zeitplan, claude-webs Klaerung per tmux)? Nach Maschinen-Turns wird nicht ausgewertet und nichts altert.
   eingabeArt: 'mensch' as 'mensch' | 'maschine',

@@ -12,7 +12,8 @@ import {
 } from './logik'
 import type { Kommando, Plan, PlanAbgleichErgebnis, PlanAbgleichKandidat, PlanKontext, PlanKurzFassung } from './logik'
 import { z } from './zustand'
-import { ablageOrt, aendere, indexOhneSperre, lebende, lebenszeichen, mitSperre, nachladen, nummernAb, nutzung, schreiben, speichern, windowsHost, zeigeStatus } from './dateien'
+import { ablageOrt, aendere, indexOhneSperre, lebende, lebenszeichen, mitSperre, nachladen, nummernAb, nutzung, schreiben, speichern, zeigeStatus } from './dateien'
+import { windowsHost } from './app'
 
 // Die Zustandsreferenzen stehen in jeder Datei, die sie liest oder schreibt: der Lader der Engine
 // nimmt an read/update nur Referenzen aus derselben Datei (kein Import).

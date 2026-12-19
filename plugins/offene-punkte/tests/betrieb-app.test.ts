@@ -2,7 +2,7 @@ import type { On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
 import type { Punkt } from '../types'
-import { ablageText, istAppEreignis, meldeTermin, mitteilungenAus, ohneSchlussfrage } from '../hooks/logik'
+import { ablageText, befehlMeldung, istAppEreignis, meldeTermin, mitteilungenAus, ohneSchlussfrage } from '../hooks/logik'
 import { befehl, pfad } from './helfer'
 import type { Eng } from './helfer'
 
@@ -17,7 +17,7 @@ const punkt = (id: string, extra: Partial<Punkt> = {}): Punkt => ({
 
 type Welt = { dateien: Map<string, string>; gemeldet: { text: string; title?: string; key?: string; at?: number; delayMs?: number; untilBack?: boolean }[]; zurueck: string[]; toasts: string[]; haiku: number; offen: unknown[] }
 
-function welt(on: On, einstieg: string | undefined, dateien = new Map<string, string>()): Welt {
+function welt(on: On, einstieg: string | undefined, dateien = new Map<string, string>(), os?: string): Welt {
   const w: Welt = { dateien, gemeldet: [], zurueck: [], toasts: [], haiku: 0, offen: [] }
   on('ui.status', () => ({ value: undefined }) as never)
   on('ui.log', () => ({ value: undefined }) as never)
@@ -36,7 +36,7 @@ function welt(on: On, einstieg: string | undefined, dateien = new Map<string, st
   on('session.messages', () => ({ value: [] }) as never)
   on('prompt.context', (_, e) => ({ blocks: e.blocks }) as never)
   on('prompt.submit', (_, e) => ({ text: e.text, context: e.context }) as never)
-  on('env.get', (_, e) => ({ value: e.name === 'CLAUDE_CODE_ENTRYPOINT' ? einstieg : undefined }) as never)
+  on('env.get', (_, e) => ({ value: e.name === 'CLAUDE_CODE_ENTRYPOINT' ? einstieg : e.name === 'OS' ? os : undefined }) as never)
   on('fs.stat', (_, e) => {
     if (pfad(e.path) === '/projekt/.git') return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false } } as never
     throw new Error('ENOENT')
@@ -171,6 +171,84 @@ describe('Mitteilungen', () => {
     expect(mitteilungenAus([], [{ ...b, sitzung: 'B' }], s)).toEqual({ senden: [], zuruecknehmen: [] })
     expect(mitteilungenAus([b], [b], s)).toEqual({ senden: [], zuruecknehmen: [] })
     expect(mitteilungenAus([], [b], s).senden.length).toBe(1)
+  })
+})
+
+describe('Mitteilungen unter Windows', () => {
+  type Auftrag = { weg: string[]; zeigen: { key: string; titel: string; text: string; at?: number }[] }
+  /** Wie welt(), aber mit Windows und mitgeschriebenen Aufrufen von PowerShell. */
+  function windows(on: On, dateien?: Map<string, string>) {
+    const w = welt(on, 'claude-desktop', dateien, 'Windows_NT')
+    const auftraege: Auftrag[] = []
+    on('process.run', (_, e) => {
+      const { argv, env } = e as unknown as { argv: string[]; env?: Record<string, string>; init?: { env?: Record<string, string> } }
+      const umgebung = env ?? (e as unknown as { init?: { env?: Record<string, string> } }).init?.env
+      if (argv[0] === 'powershell.exe') auftraege.push(JSON.parse(String(umgebung?.OFFENE_PUNKTE_MELDUNG)) as Auftrag)
+      return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
+    })
+    return { w, auftraege }
+  }
+
+  test('nach einer Minute zeigt der Mod sie selbst, nicht die App; beantwortet nimmt er sie zurück', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const { w, auftraege } = windows(on)
+    await start($)
+    await uhr.settle()
+    await fertig($, BLOCK)
+    await uhr.advance(50_000)
+    expect(auftraege).toEqual([])
+    await uhr.advance(15_000)
+    await uhr.settle()
+    expect(auftraege.length).toBe(1)
+    expect(auftraege[0]?.zeigen).toMatchObject([{ titel: 'Claude wartet: #1 Freigabe Push', text: 'Darf ich pushen?' }])
+    expect(w.gemeldet).toEqual([])
+    await befehl($, '1 erledigt')
+    await uhr.settle()
+    expect(auftraege[1]).toEqual({ weg: [String(auftraege[0]?.zeigen[0]?.key)], zeigen: [] })
+  })
+
+  test('vorher beantwortet: keine Meldung, kein Aufruf', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const { auftraege } = windows(on)
+    await start($)
+    await uhr.settle()
+    await fertig($, BLOCK)
+    await uhr.advance(10_000)
+    await befehl($, '1 erledigt')
+    await uhr.advance(120_000)
+    await uhr.settle()
+    expect(auftraege).toEqual([])
+  })
+
+  test('wer in der Sitzung schreibt, ist da: keine Meldung', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const { auftraege } = windows(on)
+    await start($)
+    await uhr.settle()
+    await fertig($, BLOCK)
+    await uhr.advance(10_000)
+    await $.prompt.submit({ text: 'kurze Zwischenfrage', origin: { kind: 'sdk' } } as never)
+    await uhr.advance(120_000)
+    await uhr.settle()
+    expect(auftraege).toEqual([])
+  })
+
+  test('„später morgen“ geht sofort als Termin an Windows', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const { auftraege } = windows(on, ablage(punkt('Logo', { nr: 1 })))
+    await start($)
+    await uhr.settle()
+    await befehl($, '1 später morgen')
+    await uhr.settle()
+    expect(auftraege.length).toBe(1)
+    expect(auftraege[0]?.zeigen).toMatchObject([{ titel: 'Wieder dran: #1 Logo', at: new Date(2026, 9, 12, 8, 0).getTime() }])
+  })
+
+  test('Texte stehen nur in der Umgebung, das Skript hat keine doppelten Anführungszeichen', () => {
+    const { argv, env } = befehlMeldung({ weg: [], zeigen: [{ key: 'k', titel: 't', text: `'; Remove-Item "x" #` }] })
+    expect(argv.join(' ')).not.toContain('Remove-Item')
+    expect(argv.join(' ')).not.toContain('"')
+    expect(env.OFFENE_PUNKTE_MELDUNG).toContain('Remove-Item')
   })
 })
 
