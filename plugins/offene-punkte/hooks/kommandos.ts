@@ -3,7 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import type { Option, Punkt } from '../types'
 import {
-  EINGANG_RUHE_MS, EINGANG_TAKT_MS, EINGANG_WACH_MS, UEBERGABE, abgelehnteAenderungen, aenderungenZuIds, ausstehende, befehlEntfernen,
+  EINGANG_RUHE_MS, EINGANG_TAKT_MS, EINGANG_WACH_MS, HILFE_TEXT, UEBERGABE, ZUSAMMENFASSUNG, abgelehnteAenderungen, aenderungenZuIds, ausstehende, befehlEntfernen,
   befehlVerschieben, eingangZeilen, fragbar, fremd, gedankeBitte, gedankeKurz, gedankenLesen, gedankenPruefBitte, gedankenText, gedankeZustand,
   geschlossenFuehren, indexZeile, klaerungsBitte, kommando, kostenAuswerten, naechsteGedankenNr, nichtsFragbar, notiz, nummerieren, offene,
   ruheVermerk, ueberblickGilt, ueberblickKontext, uebergabeDateien, uebergabeIndex, uebergabeKontext, uebergabeName, uebergabeText, zeitText, zusammenfuehren,
@@ -343,14 +343,37 @@ export async function gedankeNotieren($: EngineInterface, text: string): Promise
   return `Gedanke G${nr} notiert: „${gedankeKurz(neu)}“ – /offen gedanke ${nr} senden|interview|punkt`
 }
 
+/**
+ * Die ganze Sitzung zusammenfassen: ein Fork des Hauptmodells ueber den eigenen Verlauf (aus dem
+ * Prompt-Cache), ohne Werkzeuge. Der Ueberblick kommt daneben von Haiku aus den Texten des Verlaufs -
+ * nicht als zweiter Fork, der den ganzen Kontext noch einmal laese (claude-web: Knopf "Aktualisieren").
+ */
+async function zusammenfassen($: EngineInterface): Promise<string> {
+  const [r] = await Promise.all([
+    $.model.fork({ prompt: ZUSAMMENFASSUNG }),
+    ueberblickErneuern($, 'zusammenfassung').catch(fehler => $.ui.log(`offene-punkte: Überblick (${String(fehler)})`)),
+  ])
+  if (r.isAnswered) return r.text
+  if (r.reason === 'nothing-to-fork') return 'Noch nichts zusammenzufassen – die Sitzung hat noch keine Antwort.'
+  return `Zusammenfassung nicht möglich (${r.reason}).`
+}
+
 /** /offen mit Nummer: einen Punkt erledigen, verwerfen, zurueckstellen oder eine Antwort waehlen. */
 export async function offenKommando($: EngineInterface, args: string, quelle: 'befehl' | 'eingang' = 'befehl'): Promise<string | null> {
   // Vorab gestartete Sitzung, gerade umgezogen: erst den Stand des Projekts holen, sonst ueberschriebe der Befehl ihn.
   if (z.vorab) await nachladen($).catch(() => undefined)
   const k = kommando(args)
-  if (k.art !== 'fehler') void nutzung($, quelle, k.art === 'punkt' ? k.tun : k.art === 'gedanke' ? `gedanke-${k.tun}` : k.art).catch(() => undefined)
+  // Mehrere Nummern zählen je Punkt.
+  if (k.art !== 'fehler' && k.art !== 'punkte') void nutzung($, quelle, k.art === 'punkt' ? k.tun : k.art === 'gedanke' ? `gedanke-${k.tun}` : k.art).catch(() => undefined)
   if (k.art === 'liste') return null
   if (k.art === 'fehler') return k.text
+  if (k.art === 'hilfe') return HILFE_TEXT
+  if (k.art === 'zusammenfassung') return zusammenfassen($)
+  if (k.art === 'punkte') {
+    const antworten: string[] = []
+    for (const n of k.nummern) antworten.push((await offenKommando($, `${n} ${k.tun}`, quelle)) ?? '')
+    return antworten.filter(t => t !== '').join('\n')
+  }
   if (k.art === 'archiv-index') return archivIndexAufbauen($)
   if (k.art === 'plan-liste' || k.art === 'plan-zeigen' || k.art === 'plan-weiter' || k.art === 'plan-zustand' || k.art === 'plan-schritt') return planBefehl($, k)
   if (k.art === 'senden') {
@@ -363,6 +386,9 @@ export async function offenKommando($: EngineInterface, args: string, quelle: 'b
     return n > 0 ? 'Gesammelte Antworten gesendet.' : 'Es wartet nichts.'
   }
   if (k.art === 'leeren') {
+    const n = offene(await read($, punkteA)).length
+    // eingang.txt hat niemanden, der eine Rückfrage beantwortet (claude-web fragt selbst).
+    if (!k.sicher && quelle === 'befehl' && n > 0) return `Das schließt ${n === 1 ? 'den offenen Punkt' : `alle ${n} offenen Punkte`}, auch zurückgelegte und die anderer Sitzungen. Wirklich? Dann /offen leeren ja.`
     z.zeitgeber?.cancel()
     z.zeitgeber = null
     // Grabsteine fuer alles, was offen war: sonst schriebe eine andere Sitzung die Punkte gleich wieder auf.

@@ -68,7 +68,12 @@ export const befehlLabel = (befehl: string): string => `Ausführen: ${befehl.len
 
 export type Kommando =
   | { art: 'liste' }
-  | { art: 'leeren' }
+  /** Liste leeren; ohne `sicher` (/offen leeren ja) fragt der Mod erst nach. */
+  | { art: 'leeren'; sicher: boolean }
+  /** Alle Befehle nach Gruppen. */
+  | { art: 'hilfe' }
+  /** Die ganze Sitzung zusammenfassen (Fork des Hauptmodells). */
+  | { art: 'zusammenfassung' }
   | { art: 'senden' }
   /** Claude soll die offenen Punkte selbst durchgehen (erledigt/überholt per Marke), ohne sie neu zu formulieren;
    *  alle: auch zurückgelegte und die anderer Sitzungen (die werden dafür übernommen). */
@@ -102,6 +107,8 @@ export type Kommando =
   | { art: 'alle'; tun: 'erledigt' | 'weg'; grund: string }
   | { art: 'punkt'; nummer: number; tun: 'erledigt' | 'weg' | 'spaeter' | 'aktuell' | 'option'; option?: number; bis?: Ruhezeit }
   | { art: 'punkt'; nummer: number; tun: 'optionen'; optionen: number[] }
+  /** Mehrere Punkte auf einmal: „2 3 erledigt“. */
+  | { art: 'punkte'; nummern: number[]; tun: 'erledigt' | 'weg' }
   /** Freie Antwort auf einen Punkt: schließt ihn und geht sofort an Claude. */
   | { art: 'punkt'; nummer: number; tun: 'antwort'; text: string }
 
@@ -161,6 +168,10 @@ export function kommando(args: string): Kommando {
   if (alle !== null) return { art: 'alle', tun: /^(weg|verwerfen)$/i.test(alle[1] ?? '') ? 'weg' : 'erledigt', grund: (alle[2] ?? '').trim() }
   const a = args.trim().toLowerCase()
   if (a === '') return { art: 'liste' }
+  if (a === 'hilfe' || a === 'help' || a === '?') return { art: 'hilfe' }
+  if (a === 'zusammenfassung') return { art: 'zusammenfassung' }
+  const viele = /^(#?\d+(?:[\s,]+#?\d+)+)\s+(erledigt|fertig|weg|verwerfen)$/.exec(a)
+  if (viele !== null) return { art: 'punkte', nummern: kurzNummern(viele[1] ?? '') ?? [], tun: /^(weg|verwerfen)$/.test(viele[2] ?? '') ? 'weg' : 'erledigt' }
   const klaeren = /^(?:(alle)\s+)?kl(?:ä|ae)ren(?:\s+(alle))?$/.exec(a)
   if (klaeren !== null) return { art: 'klaeren', alle: klaeren[1] !== undefined || klaeren[2] !== undefined }
   if (/^abschlu(?:ss|ß)$|^abschlie(?:ß|ss)en$/.test(a)) return { art: 'abschluss' }
@@ -180,7 +191,7 @@ export function kommando(args: string): Kommando {
     const optionen = [...new Set((mehrere[2] ?? '').split(/[\s,]+/).map(b => b.charCodeAt(0) - 97))].sort((x, y) => x - y)
     return { art: 'punkt', nummer: Number(mehrere[1]), tun: 'optionen', optionen }
   }
-  if (a === 'leeren') return { art: 'leeren' }
+  if (a === 'leeren' || a === 'leeren ja') return { art: 'leeren', sicher: a !== 'leeren' }
   if (a === 'senden') return { art: 'senden' }
   const m = /^(\d+)\s+(\S+)(?:\s+(\S+))?$/.exec(a)
   if (m !== null) {
@@ -188,7 +199,7 @@ export function kommando(args: string): Kommando {
     const wort = m[2] ?? ''
     if (m[3] !== undefined && (wort === 'später' || wort === 'spaeter')) {
       const bis = ZEITWORT[m[3]]
-      return bis === undefined ? { art: 'fehler', text: HILFE } : { art: 'punkt', nummer, tun: 'spaeter', bis }
+      return bis === undefined ? { art: 'fehler', text: unbekannt(args) } : { art: 'punkt', nummer, tun: 'spaeter', bis }
     }
     if (m[3] === undefined) {
       if (/^[a-d]$/.test(wort)) return { art: 'punkt', nummer, tun: 'option', option: wort.charCodeAt(0) - 97 }
@@ -202,7 +213,7 @@ export function kommando(args: string): Kommando {
   // Beginnt es mit einem Befehlswort ("2 erledigt morgen"), ist es eher ein Vertipper als eine Antwort.
   const frei = /^(\d+)\s+([\s\S]+)$/.exec(args.trim())
   if (frei !== null && !BEFEHLSWORT.test(frei[2] ?? '')) return { art: 'punkt', nummer: Number(frei[1]), tun: 'antwort', text: (frei[2] ?? '').trim() }
-  return { art: 'fehler', text: HILFE }
+  return { art: 'fehler', text: unbekannt(args) }
 }
 
 /** Die Nummern hinter /erledigt und /weg: "1", "1 3", "#1, #3". Sonst null. */
@@ -212,9 +223,41 @@ export function kurzNummern(args: string): number[] | null {
   return [...new Set(t.split(/[\s,]+/).map(x => Number(x.replace('#', ''))))]
 }
 
+const unbekannt = (args: string): string => `„/offen ${args.trim().slice(0, 60)}“ kenne ich nicht – /offen hilfe zeigt alle Befehle.`
+
 const BEFEHLSWORT = /^(erledigt|fertig|weg|verwerfen|später|spaeter|aktuell)(\s|$)/i
 
-const HILFE = 'Verwendung: /offen · /offen <Nr> erledigt|weg|später|aktuell · /offen <Nr> später sitzung|morgen|drei|woche · /offen <Nr> a|b|c|d (Antwort wählen, bei Mehrfachauswahl auch "a c") · /offen <Nr> <Text> oder /offen <Nr> antwort <Text> (freie Antwort, geht sofort) · /offen alle weg|erledigt [Grund] · /offen klären [alle] · /offen überblick · /offen abschluss · /offen übergabe [nur] · /offen übergaben · /offen übergabe <Nr> · /offen neu <Text> · /offen gedanke <Text> · /offen gedanken [prüfen] · /offen gedanke <Nr> senden|interview|punkt|erledigt|weg · /offen plan [<Nr> [weiter|ruht|aktiv|abbrechen|schritt <n> erledigt|offen|entfällt]] · /offen archiv index · /offen senden (gesammelte Antworten jetzt) · /offen leeren'
+/** /offen hilfe: alle Befehle, nach Gruppen. */
+export const HILFE_TEXT = `/offen – Liste und Menü
+
+Punkte
+  /offen 2 a                     Antwort a wählen (bei Mehrfachauswahl auch „a c“)
+  /offen 2 <Text>                frei antworten
+  /offen 2 erledigt|weg|aktuell  abhaken, verwerfen, wieder öffnen; mehrere: /offen 2 3 erledigt
+  /offen 2 später [sitzung|morgen|drei|woche]
+  /offen neu <Text>              eigenen Punkt anlegen
+  /offen klären [alle]           Claude prüft, was sich erledigt hat
+  /offen alle erledigt|weg [Grund]
+  /offen senden                  gesammelte Antworten jetzt schicken
+  /offen leeren                  Liste leeren (fragt nach)
+
+Pläne
+  /offen plan [7]                alle Pläne oder die Schritte von P7
+  /offen plan 7 weiter|ruht|aktiv|abbrechen [Grund]
+  /offen plan 7 schritt 3 erledigt|offen|entfällt [Text]
+
+Gedanken
+  /offen gedanke <Text>          Einfall notieren
+  /offen gedanken [prüfen]       alle zeigen, oder Claude prüft die in Arbeit
+  /offen gedanke 3 senden|interview|punkt|erledigt|weg
+
+Sitzung
+  /abschluss                     Ende der Sitzung vorbereiten
+  /offen zusammenfassung         die ganze Sitzung zusammenfassen
+  /offen überblick               den kurzen Überblick neu schreiben
+  /offen übergabe [nur]          Übergabe schreiben und Verlauf leeren (nur: ohne Leeren)
+  /offen übergaben · /offen übergabe 2   ältere Übergaben
+  /offen kosten [Tage] · /offen widget · /offen archiv index`
 
 /**
  * Die Bitte, die /offen klären an Claude schickt. Beginnt mit „Automatische Klärung“, damit der

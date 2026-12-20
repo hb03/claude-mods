@@ -125,6 +125,10 @@ export const z = {
   planLaeuft: false,
   // Wann zuletzt „Weiterarbeiten“ gedrückt wurde (Doppelklick).
   planGedrueckt: 0,
+  // Menü: läuft gerade ein Knopf, und welcher Befehl kam zuletzt wann (Doppelklick).
+  menueLaeuft: false,
+  menueZuletzt: '',
+  menueGedrueckt: 0,
   planGeprueft: new Map<string, number>(),
   // Sitzungen ohne Menschen schreiben ihr Lebenszeichen ueber diesen Takt.
   lebenTakt: null as Timer | null,

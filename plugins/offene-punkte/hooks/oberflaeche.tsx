@@ -115,7 +115,7 @@ export const kopf = (p: Punkt) =>
 export const kurzbefehle = (p: Punkt) => {
   const n = `/offen ${p.nr}`
   const buchstaben = p.optionen.slice(0, 4).map((_, i) => String.fromCharCode(97 + i)).join('|')
-  return [...(buchstaben !== '' ? [`${n} ${buchstaben}`] : []), `${n} <Antwort>`, `/erledigt ${p.nr}`, `/weg ${p.nr}`, `${n} später`].join(' · ')
+  return [...(buchstaben !== '' ? [`${n} ${buchstaben}`] : []), `${n} <Antwort>`, `${n} erledigt|weg|später`].join(' · ')
 }
 
 export const optionenText = (p: Punkt) =>

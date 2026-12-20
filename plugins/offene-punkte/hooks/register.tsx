@@ -5,14 +5,14 @@
 // Anleitung mit (Befehle, Pfade), dazu fuehrt Haiku einen kurzen Ueberblick.
 // Die Liste liegt je Projekt in offene-punkte/offen.md und geht so in die
 // naechste Sitzung; was entschieden wurde, landet mit Gruenden in
-// offene-punkte/antworten-JJJJ-MM-TT.md. /offen zeigt alles,
-// /zusammenfassung laesst das Hauptmodell die ganze Sitzung zusammenfassen.
+// offene-punkte/antworten-JJJJ-MM-TT.md. /offen zeigt alles und das Menue,
+// /offen hilfe alle Befehle.
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { Abschluss, Punkt, Warnung } from '../types'
 import {
-  BUDGET_GRENZE, HINWEIS_APP, HINWEIS_BLOCK, PLAN_HINWEIS, UEBERBLICK_NACH, ZUSAMMENFASSUNG, abschliessen, altern, antwortIn, ausstehende, autoErledigt, beiClaudeFertig,
+  BUDGET_GRENZE, HINWEIS_APP, HINWEIS_BLOCK, PLAN_HINWEIS, UEBERBLICK_NACH, abschliessen, altern, antwortIn, ausstehende, autoErledigt, beiClaudeFertig,
   blockLesen, eingetippteAntworten, fragbar, fremd, gedankeKurz, gedankenMarken, gedankeZustand, hatPlanEingang, insInterview, interviewNummer, istAbschlussBitte, istAppEreignis, istMaschinenEingabe,
   istVeraltet, kontextZeile, kurzNummern, listeFuerClaude, markenHinweis, markenOhneTreffer, mitCompact, nachfassen, nummerieren, offene, ohneSchlussfrage,
   perMarkeSchliessen, ruheVermerk, ruht, sammelText, schlussMarken, uebernehmen, vermerk, zuletztFertig, zuruecknehmen, zuZeigen,
@@ -33,6 +33,7 @@ import {
 import { abschlussPruefen } from './abschluss'
 import { appErkennen, mitteilen, nutzerIstDa, widgetZeigen } from './app'
 import { planBalken, widget } from './desktop'
+import { menue } from './menue'
 import { abschlussKarte, kopf, kurzbefehle, optionenText, wahl } from './oberflaeche'
 import { nutzung } from './dateien'
 
@@ -49,6 +50,7 @@ const abschickenA = atom({ plugin: 'offene-punkte', key: 'abschicken' } as const
 const gedankenStandA = atom({ plugin: 'offene-punkte', key: 'gedankenStand' } as const, 0)
 const planStandA = atom({ plugin: 'offene-punkte', key: 'planStand' } as const, 0)
 const abschlussA = atom({ plugin: 'offene-punkte', key: 'abschluss' } as const, null)
+const menueA = atom({ plugin: 'offene-punkte', key: 'menue' } as const, { art: '', titel: '', text: '' })
 const warnungenA = atom({ plugin: 'kontext-anzeige', key: 'warnungen' } as const, [] as Warnung[])
 
 /** Alles, was nur mit einem Menschen davor laeuft: Uebergabe ankuendigen, Abgleich, Eingang, Takte. */
@@ -111,6 +113,9 @@ export const register: Register = (on, options) => {
   z.beiGeschlossen = null
   z.planQuelle = null
   z.planStatus = ''
+  z.menueLaeuft = false
+  z.menueZuletzt = ''
+  z.menueGedrueckt = 0
 
   on('session.start', async ($, e, next) => {
     // Ohne Menschen davor (claude -p, SDK) bleibt der Mod still: kein Werkzeug, kein Hinweis, kein Haiku -
@@ -121,18 +126,17 @@ export const register: Register = (on, options) => {
     z.turnLaeuft = false
     await $.command.register({
       name: 'offen',
-      description: 'Zeigt, was noch offen ist; /offen 2 erledigt|weg|später [sitzung|morgen|drei|woche], /offen 2 a wählt eine Antwort, /offen 2 <Text> antwortet frei, /offen alle weg|erledigt [Grund], /offen klären [alle], /offen übergabe [nur] schreibt eine Übergabe für die nächste Sitzung und leert dann den Verlauf, /offen übergaben, /offen abschluss bereitet das Ende der Sitzung vor, /offen neu <Text>, /offen gedanke <Text> notiert einen Einfall (gedanken.md), /offen gedanke 3 senden|interview|punkt, /offen kosten [Tage] zeigt, was der Mod gekostet hat, /offen widget (kleine Karte in der Claude-App), /offen leeren',
-    })
-    await $.command.register({ name: 'erledigt', description: 'Kurzform: /erledigt 2 (oder 2 3) schließt offene Punkte wie /offen 2 erledigt' })
-    await $.command.register({ name: 'weg', description: 'Kurzform: /weg 2 (oder 2 3) verwirft offene Punkte wie /offen 2 weg' })
-    await $.command.register({
-      name: 'zusammenfassung',
-      description: 'Fasst die ganze Sitzung zusammen: Ziel, Erledigtes, was du noch tun musst (mit Befehlen), offene Entscheidungen',
+      description: 'Was noch offen ist, mit Menü. /offen 2 … beantwortet Punkt 2, /offen neu … legt einen an, /offen hilfe zeigt alle Befehle',
+      argumentHint: '[Nr Antwort | neu Text | hilfe]',
     })
     await $.command.register({
       name: 'abschluss',
-      description: 'Bereitet das Ende der Sitzung vor: gleicht Pläne und offene Punkte ab, räumt Hintergrundagenten und -befehle auf, schreibt die Übergabe und sagt, ob du beenden kannst',
+      description: 'Bereitet das Ende der Sitzung vor und sagt, ob du beenden kannst',
     })
+    // Alte Kurzformen: nicht mehr in der Befehlsliste, getippt (und aus claude-web) gehen sie weiter.
+    await $.command.register({ name: 'erledigt', description: 'Wie /offen 2 erledigt', isHidden: true })
+    await $.command.register({ name: 'weg', description: 'Wie /offen 2 weg', isHidden: true })
+    await $.command.register({ name: 'zusammenfassung', description: 'Wie /offen zusammenfassung', isHidden: true })
     await update($, prueftA, () => false)
     z.sitzung = await $.session.id().catch(() => '')
     await versionPruefen($).catch(() => undefined)
@@ -216,6 +220,8 @@ export const register: Register = (on, options) => {
       z.eingabeArt = 'mensch'
       z.abschluss = false
       $.clock.after(0, () => void update($, abschlussA, () => null))
+      // Eine Zusammenfassung der alten Unterhaltung gehört nicht in die neue.
+      $.clock.after(0, () => void update($, menueA, () => ({ art: '' as const, titel: '', text: '' })))
       z.zeitgeber?.cancel()
       z.zeitgeber = null
       z.vorschlag = ''
@@ -543,7 +549,7 @@ export const register: Register = (on, options) => {
     const gedankenAbschnitt = gedanken.length === 0 ? '' : `\n\nGedanken (${gedanken.length}, /offen gedanke <Nr> senden|interview|punkt):\n` + gedanken
       .map(x => `💭 G${x.nr} · ${x.vermerk}: ${gedankeKurz(x, 100)}`).join('\n')
     return {
-      text: kopfzeile + aktivText + ruhendText + autoText + planText + gedankenAbschnitt + `\n\n/offen <Nr> a|b|c|d wählt eine Antwort · /offen <Nr> antwort <Text> · /offen <Nr> erledigt|weg|später [sitzung|morgen|drei|woche] · /offen alle weg|erledigt · /offen klären [alle] · /offen neu <Text> · /offen gedanke <Text>${fuss}`,
+      text: kopfzeile + aktivText + ruhendText + autoText + planText + gedankenAbschnitt + `\n\n/offen <Nr> a|b|c|d wählt eine Antwort · /offen <Nr> <Text> antwortet frei · /offen <Nr> erledigt|weg|später · /offen hilfe zeigt alle Befehle${fuss}`,
     }
   })
 
@@ -561,18 +567,7 @@ export const register: Register = (on, options) => {
     })
   }
 
-  // Die ganze Sitzung zusammenfassen: ein Fork des Hauptmodells ueber den eigenen Verlauf (aus dem
-  // Prompt-Cache), ohne Werkzeuge. Der Ueberblick kommt daneben von Haiku aus den Texten des Verlaufs -
-  // nicht als zweiter Fork, der den ganzen Kontext noch einmal laese (claude-web: Knopf "Aktualisieren").
-  on('command.run', { command: 'zusammenfassung' }, async $ => {
-    const [r] = await Promise.all([
-      $.model.fork({ prompt: ZUSAMMENFASSUNG }),
-      ueberblickErneuern($, 'zusammenfassung').catch(fehler => $.ui.log(`offene-punkte: Überblick (${String(fehler)})`)),
-    ])
-    if (r.isAnswered) return { text: r.text }
-    if (r.reason === 'nothing-to-fork') return { text: 'Noch nichts zusammenzufassen – die Sitzung hat noch keine Antwort.' }
-    return { text: `Zusammenfassung nicht möglich (${r.reason}).` }
-  })
+  on('command.run', { command: 'zusammenfassung' }, async $ => ({ text: (await offenKommando($, 'zusammenfassung')) ?? '' }))
 
   // Die naechste offene Frage ueber der Eingabe, darueber Warnungen von kontext-anzeige.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -679,6 +674,7 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column" {...(app ? { gap: 1 } : {})}>
         {schluss !== null && abschlussKarte(els, schluss)}
+        {await menue($, els, nrn)}
         {ueberblick !== '' && (
           <Box key="ueberblick" flexDirection="column" marginBottom={1}>
             <Text bold>Überblick</Text>

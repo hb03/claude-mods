@@ -53,12 +53,12 @@ Sind mehrere Fragen offen, beantworte sie einfach hintereinander. Das Plugin sam
 
 | Eingabe | Wirkung |
 |---|---|
-| `/offen` | zeigt alles, was offen ist |
+| `/offen` | zeigt alles, was offen ist, mit einem Menü für den Rest |
 | `/offen neu <Text>` | legt einen eigenen Punkt an |
-| `/erledigt 2` | hakt Punkt 2 ab |
+| `/offen 2 erledigt` | hakt Punkt 2 ab |
 | `/abschluss` | bereitet das Ende der Sitzung vor und sagt dir, ob alles gesichert ist |
 
-Die Nummer steht jeweils beim Punkt.
+Die Nummer steht jeweils beim Punkt. Alles Weitere findest du im Menü oben im Fenster von `/offen`; `/offen hilfe` listet alle Befehle.
 
 <details>
 <summary><b>Noch mehr, wenn du es brauchst</b></summary>
@@ -67,10 +67,10 @@ Die Nummer steht jeweils beim Punkt.
 | Du willst … | Eingabe |
 |---|---|
 | ohne Maus antworten | `/offen 2 a` oder `/offen 2 Nimm lieber Blau` |
-| einen Punkt verwerfen | `/weg 2` |
+| einen Punkt verwerfen | `/offen 2 weg` |
 | einen Punkt auf morgen legen | `/offen 2 später morgen` |
 | eine Idee für irgendwann festhalten | `/offen gedanke Dunkles Design anbieten` |
-| den Faden wiederfinden | `/zusammenfassung` |
+| den Faden wiederfinden | `/offen zusammenfassung` |
 | gleich frisch weiterarbeiten | `/offen übergabe` schreibt die Übergabe und leert den Verlauf. |
 | ein großes Vorhaben verfolgen | Bitte Claude um einen [Plan mit Schritten](#pläne-für-größere-vorhaben). |
 | in der Desktop-App alles im Blick haben | `/offen widget` öffnet eine kleine Karte. |

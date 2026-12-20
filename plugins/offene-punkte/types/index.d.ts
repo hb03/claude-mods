@@ -109,6 +109,9 @@ export type Grabstein = { status: 'erledigt' | 'verworfen'; zeit: number; ergebn
 /** Ergebnis von /offen abschluss: kann die Sitzung beendet werden? hinweis: ja, aber nicht alles ist in git. */
 export type Abschluss = { stand: 'gesichert' | 'hinweis' | 'offen'; titel: string; zeilen: string[] }
 
+/** Was unter dem Menü im Pane steht: nichts, ein Eingabefeld, die Rückfrage zum Leeren oder ein Ergebnis. */
+export type Menue = { art: '' | 'neu' | 'gedanke' | 'leeren' | 'text'; titel: string; text: string }
+
 /** Eine Warnung, die kontext-anzeige in seinem State führt. */
 export type Warnung = { schluessel: string; stufe: 'info' | 'warn'; text: string }
 
@@ -144,6 +147,7 @@ declare module 'claude-code' {
       planStand: number
       /** Ergebnis des letzten /offen abschluss; null, sobald weitergearbeitet wird. */
       abschluss: Abschluss | null
+      menue: Menue
       /** Geschlossene Punkte je Kennung (auch aus anderen Sitzungen), damit nichts wieder aufgeht. */
       geschlossen: Record<string, Grabstein>
     }

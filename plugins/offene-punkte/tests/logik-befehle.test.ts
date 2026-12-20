@@ -111,11 +111,22 @@ describe('Befehle aus der Anleitung', () => {
 describe('/offen mit Argumenten', () => {
   test('liest Nummer und Tun', async () => {
     expect(kommando('')).toEqual({ art: 'liste' })
-    expect(kommando('leeren')).toEqual({ art: 'leeren' })
+    expect(kommando('leeren')).toEqual({ art: 'leeren', sicher: false })
+    expect(kommando('leeren ja')).toEqual({ art: 'leeren', sicher: true })
     expect(kommando('2 erledigt')).toEqual({ art: 'punkt', nummer: 2, tun: 'erledigt' })
     expect(kommando('3 weg')).toEqual({ art: 'punkt', nummer: 3, tun: 'weg' })
     expect(kommando('1 Später')).toEqual({ art: 'punkt', nummer: 1, tun: 'spaeter' })
     expect(kommando('2 b')).toEqual({ art: 'punkt', nummer: 2, tun: 'option', option: 1 })
     expect(kommando('quatsch').art).toBe('fehler')
+  })
+
+  test('Hilfe, Zusammenfassung und mehrere Nummern', async () => {
+    expect(kommando('hilfe')).toEqual({ art: 'hilfe' })
+    expect(kommando('Zusammenfassung')).toEqual({ art: 'zusammenfassung' })
+    expect(kommando('2 3 erledigt')).toEqual({ art: 'punkte', nummern: [2, 3], tun: 'erledigt' })
+    expect(kommando('#2, #3 weg')).toEqual({ art: 'punkte', nummern: [2, 3], tun: 'weg' })
+    // Eine freie Antwort, die mit einer Zahl beginnt, bleibt eine.
+    expect(kommando('2 3 Stück reichen')).toEqual({ art: 'punkt', nummer: 2, tun: 'antwort', text: '3 Stück reichen' })
+    expect(kommando('quatsch')).toEqual({ art: 'fehler', text: '„/offen quatsch“ kenne ich nicht – /offen hilfe zeigt alle Befehle.' })
   })
 })
