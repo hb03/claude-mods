@@ -102,6 +102,9 @@ function zeitLesen(s: string, jahr: number): number | undefined {
   return new Date(m[3] !== undefined ? Number(m[3]) : jahr, Number(m[2]) - 1, Number(m[1]), Number(m[4]), Number(m[5])).getTime()
 }
 
+/** Die Angabe „ab <Zeit>“ in Block und Marke; die Zeit liest abLesen. */
+const AB_ANGABE = /^ab(?:[ \t]+(.*))?$/i
+
 /**
  * Die Zeit hinter „ab“: „20.12. 18:00“, „20.12.2026 18 Uhr“, „20.12.“ (0 Uhr), „18:00“ (heute) oder „2026-12-20 18:00“.
  * Ohne Jahr gilt das Jahr, in dem der Tag jetzt am nächsten liegt (im Dezember ist „05.01.“ das nächste Jahr). undefined: keine gültige Zeit.
@@ -117,8 +120,8 @@ export function abLesen(text: string, jetzt: number): number | undefined {
   const stunde = Number(m[7] ?? 0)
   const minute = Number(m[8] ?? 0)
   if (stunde > 23 || minute > 59) return undefined
-  const bauen = (jahr: number): number | undefined => {
-    const d = new Date(jahr, monat - 1, tag, stunde, minute)
+  const bauen = (j: number): number | undefined => {
+    const d = new Date(j, monat - 1, tag, stunde, minute)
     return d.getMonth() === monat - 1 && d.getDate() === tag ? d.getTime() : undefined
   }
   const jahr = m[3] ?? m[4]
@@ -161,9 +164,10 @@ export function planLesen(text: string, jahr = new Date().getFullYear()): Plan |
     const s: Schritt = { nr: Number(sz[1]), zustand, text: (text1 ?? '').trim(), nach: [] }
     for (const seg of segmente.map(x => x.trim())) {
       let m: RegExpExecArray | null
+      let ab: number | undefined
       if ((m = /^nach[ \t]+([\d,\s]+)$/i.exec(seg)) !== null) s.nach = (m[1] ?? '').split(/[,\s]+/).filter(x => x !== '').map(Number)
       else if ((m = /^wartet[ \t]+#(\d+)$/i.exec(seg)) !== null) s.wartet = Number(m[1])
-      else if ((m = /^ab[ \t]+(.+)$/i.exec(seg)) !== null && zeitLesen(m[1] ?? '', jahr) !== undefined) s.ab = zeitLesen(m[1] ?? '', jahr)!
+      else if ((m = /^ab[ \t]+(.+)$/i.exec(seg)) !== null && (ab = zeitLesen(m[1] ?? '', jahr)) !== undefined) s.ab = ab
       else if ((m = /^stand:[ \t]*(.*)$/i.exec(seg)) !== null) s.stand = m[1] ?? ''
       else if ((zustand === 'inArbeit' || zustand === 'verwaist') && (m = /^(\S+)[ \t]+seit[ \t]+(.+)$/.exec(seg)) !== null) {
         s.sitzung = m[1]
@@ -286,7 +290,7 @@ function planBlockLesen(zeilen: readonly string[]): PlanBlock {
         if (seg === '') continue
         if ((m = /^nach[ \t]+([\d,\s]+)$/i.exec(seg)) !== null) s.nach = (m[1] ?? '').split(/[,\s]+/).filter(x => x !== '').map(Number)
         else if ((m = /^wartet[ \t]+#?(\d+)$/i.exec(seg)) !== null) s.wartet = Number(m[1])
-        else if ((m = /^ab(?:[ \t]+(.*))?$/i.exec(seg)) !== null) s.ab = (m[1] ?? '').trim()
+        else if ((m = AB_ANGABE.exec(seg)) !== null) s.ab = (m[1] ?? '').trim()
         else b.fehler.push(`Schritt ${s.nr}: Angabe „${planKurz(seg, 40)}“ nicht verstanden (nur „nach N“, „wartet #N“ und „ab TT.MM. HH:MM“)`)
       }
       b.schritte.push(s)
@@ -399,16 +403,22 @@ const wartetAufZeit = (p: Plan, jetzt: number, ohne = -1): Schritt | undefined =
 /** Der nächste freie Schritt (kleinste Nummer), optional ohne einen bestimmten. */
 export const naechsterSchritt = (p: Plan, jetzt: number, ohne = -1): Schritt | undefined => p.schritte.find(s => s.nr !== ohne && frei(p, s, jetzt))
 
+/** Worauf ein Plan ohne freien Schritt wartet: erst die Uhrzeit, dann ein Punkt; leer, wenn auf keins von beiden. */
+function keinFreiGrund(p: Plan, jetzt: number, ohne = -1): string {
+  const spaeter = wartetAufZeit(p, jetzt, ohne)
+  if (spaeter !== undefined) return `P${p.nr}.${spaeter.nr} erst ab ${zeitText(spaeter.ab!)}`
+  const wartet = p.schritte.find(s => s.zustand === 'blockiert')
+  return wartet !== undefined ? `P${p.nr}.${wartet.nr} wartet auf #${wartet.wartet ?? '?'}` : ''
+}
+
 /** „als Nächstes P7.3 Ausrollen“ - oder warum nichts frei ist. */
 function naechsterText(p: Plan, k: PlanKontext, ohne = -1): string {
   const n = naechsterSchritt(p, k.jetzt, ohne)
   if (n !== undefined) return `als Nächstes P${p.nr}.${n.nr} ${planKurz(n.text, 60)}`
   const aktiv = p.schritte.find(s => s.nr !== ohne && s.zustand === 'inArbeit')
   if (aktiv !== undefined) return `P${p.nr}.${aktiv.nr} läuft noch${fremdLebend(aktiv, k) ? ` bei Sitzung ${sitzungKurz(aktiv.sitzung ?? '')}` : ''}`
-  const spaeter = wartetAufZeit(p, k.jetzt, ohne)
-  if (spaeter !== undefined) return `kein Schritt frei (P${p.nr}.${spaeter.nr} erst ab ${zeitText(spaeter.ab!)})`
-  const wartet = p.schritte.find(s => s.zustand === 'blockiert')
-  if (wartet !== undefined) return `kein Schritt frei (P${p.nr}.${wartet.nr} wartet auf #${wartet.wartet ?? '?'})`
+  const grund = keinFreiGrund(p, k.jetzt, ohne)
+  if (grund !== '') return `kein Schritt frei (${grund})`
   const verwaist = p.schritte.find(s => s.nr !== ohne && wirksam(s, k) === 'verwaist')
   if (verwaist !== undefined) return `P${p.nr}.${verwaist.nr} ist verwaist`
   return 'kein Schritt frei'
@@ -424,6 +434,12 @@ const ersetzen = (p: Plan, s: Schritt): Plan => ({ ...p, schritte: p.schritte.ma
 
 const ohneBearbeiter = (s: Schritt): Schritt => {
   const { sitzung: _s, seit: _t, ...rest } = s
+  return rest
+}
+
+/** Ohne „wartet #N“ und „ab …“ (geschlossen, von Hand geöffnet oder neu gesetzt). */
+const ohneBedingung = (s: Schritt): Schritt => {
+  const { wartet: _w, ab: _a, ...rest } = s
   return rest
 }
 
@@ -469,7 +485,7 @@ export function markeAnwenden(plan: Plan, m: PlanMarke, k: PlanKontext): Ueberga
   }
 
   if (m.art === 'blockiert') {
-    const zeit = /^ab(?:[ \t]+(.*))?$/i.exec(m.text)
+    const zeit = AB_ANGABE.exec(m.text)
     if (zeit !== null) {
       const ab = abLesen(zeit[1] ?? '', k.jetzt)
       if (ab === undefined) return nein('Zeit nicht verstanden („schritt blockiert: P7.4 – ab 20.12. 18:00“)')
@@ -486,9 +502,7 @@ export function markeAnwenden(plan: Plan, m: PlanMarke, k: PlanKontext): Ueberga
 
   if (m.art === 'entfaellt') {
     if (m.text === '') return nein('Grund fehlt („schritt entfällt: P7.4 – Grund“)')
-    const neu: Schritt = { ...ohneBearbeiter(s), zustand: 'entfaellt', grund: planKurz(m.text, PLAN_STAND_MAX) }
-    delete neu.wartet
-    delete neu.ab
+    const neu: Schritt = { ...ohneBedingung(ohneBearbeiter(s)), zustand: 'entfaellt', grund: planKurz(m.text, PLAN_STAND_MAX) }
     return abschliessen(plan, neu, `${id} entfällt`, k, mitPlan)
   }
 
@@ -499,10 +513,8 @@ export function markeAnwenden(plan: Plan, m: PlanMarke, k: PlanKontext): Ueberga
   if (s.zustand === 'blockiert') return nein(`${id} wartet auf #${s.wartet ?? '?'}`)
   if (offeneVor.length > 0) return nein(`Vorgänger ${offeneVor.map(v => `P${plan.nr}.${v.nr}`).join(', ')} noch offen`)
   const neu: Schritt = {
-    ...ohneBearbeiter(s), zustand: 'erledigt', beleg: beleg.art === 'commit' ? beleg.kuerzel : `geprüft: ${beleg.text}`, am: tagKurz(k.jetzt),
+    ...ohneBedingung(ohneBearbeiter(s)), zustand: 'erledigt', beleg: beleg.art === 'commit' ? beleg.kuerzel : `geprüft: ${beleg.text}`, am: tagKurz(k.jetzt),
   }
-  delete neu.wartet
-  delete neu.ab
   delete neu.stand
   return abschliessen(plan, neu, `${id} erledigt`, k, mitPlan)
 }
@@ -516,6 +528,12 @@ function abschliessen(plan: Plan, neu: Schritt, was: string, k: PlanKontext, mit
 // ───────────────────────── Anlegen und Ändern per Block ─────────────────────────
 
 export type BlockErgebnis = { plan: Plan | null; ok: boolean; antwort: string; neu: boolean }
+
+/** Ein noch nicht begonnener Schritt aus einer Blockzeile; ab ist die schon gelesene Zeit. */
+const schrittAusBlock = (bs: BlockSchritt, ab: number | undefined): Schritt => ({
+  nr: bs.nr, text: bs.text, nach: bs.nach, zustand: bs.wartet !== undefined ? 'blockiert' : 'offen',
+  ...(bs.wartet !== undefined ? { wartet: bs.wartet } : {}), ...(ab !== undefined ? { ab } : {}),
+})
 
 const titelSchluessel = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
@@ -544,7 +562,6 @@ export function blockAnwenden(b: PlanBlock, bestehende: readonly Plan[], k: Plan
     if (ab <= k.jetzt) notizen.push(`Schritt ${s.nr}: ${zeitText(ab)} ist schon vorbei, der Schritt wartet nicht`)
     else zeiten.set(s.nr, ab)
   }
-  const abVon = (n: number): { ab?: number } => (zeiten.has(n) ? { ab: zeiten.get(n)! } : {})
   const schritte = kuerzungen(b.schritte)
   const mitNotizen = (text: string): string => (notizen.length > 0 ? `${text} Hinweise: ${notizen.join('; ')}.` : text)
 
@@ -560,7 +577,7 @@ export function blockAnwenden(b: PlanBlock, bestehende: readonly Plan[], k: Plan
     if (doppelt !== undefined) return nein(`P${doppelt.nr} „${doppelt.titel}“ gibt es schon – ändern mit „# P${doppelt.nr} Titel“`)
     const plan: Plan = {
       nr, titel: b.titel, zustand: 'aktiv', angelegt: k.jetzt, ziel: b.ziel ?? '', bezug: b.bezug ?? '', details: b.details ?? '',
-      schritte: schritte.map(s => ({ nr: s.nr, text: s.text, nach: s.nach, zustand: s.wartet !== undefined ? 'blockiert' as const : 'offen' as const, ...(s.wartet !== undefined ? { wartet: s.wartet } : {}), ...abVon(s.nr) })),
+      schritte: schritte.map(s => schrittAusBlock(s, zeiten.get(s.nr))),
     }
     const n = naechsterSchritt(plan, k.jetzt)
     return { plan, ok: true, neu: true, antwort: mitNotizen(`Plan: P${nr} „${plan.titel}“ angelegt, ${schritte.length} ${schritte.length === 1 ? 'Schritt' : 'Schritte'}, ${n !== undefined ? `als Nächstes P${nr}.${n.nr} ${planKurz(n.text, 60)}` : naechsterText(plan, k)}.`) }
@@ -584,20 +601,11 @@ export function blockAnwenden(b: PlanBlock, bestehende: readonly Plan[], k: Plan
         abgelehnt.push(`${bearbeitetText(vorhanden, alt)}, nicht geändert`)
         continue
       }
-      const ersatz: Schritt = { ...vorhanden, text: bs.text, nach: bs.nach }
-      delete ersatz.wartet
-      delete ersatz.ab
-      Object.assign(ersatz, abVon(bs.nr))
-      if (bs.wartet !== undefined) {
-        Object.assign(ersatz, { wartet: bs.wartet, zustand: 'blockiert' as const })
-        delete ersatz.sitzung
-        delete ersatz.seit
-      } else if (ersatz.ab !== undefined) {
-        // Auf später verlegt: niemand hält den Schritt, bis die Zeit da ist.
-        ersatz.zustand = 'offen'
-        delete ersatz.sitzung
-        delete ersatz.seit
-      } else if (vorhanden.zustand === 'blockiert') ersatz.zustand = 'offen'
+      const ab = zeiten.get(bs.nr)
+      // Mit Bedingung hält niemand den Schritt, bis sie erfüllt ist; ohne läuft ein begonnener weiter.
+      const ersatz: Schritt = bs.wartet !== undefined || ab !== undefined
+        ? { ...ohneBedingung(ohneBearbeiter(vorhanden)), ...schrittAusBlock(bs, ab) }
+        : { ...ohneBedingung(vorhanden), text: bs.text, nach: bs.nach, zustand: vorhanden.zustand === 'blockiert' ? 'offen' : vorhanden.zustand }
       steps = steps.map(s => (s.nr === bs.nr ? ersatz : s))
       geaendert.push(bs.nr)
       continue
@@ -607,7 +615,7 @@ export function blockAnwenden(b: PlanBlock, bestehende: readonly Plan[], k: Plan
       abgelehnt.push(`Schritt ${bs.nr} passt nicht (die nächste neue Nummer ist ${naechste})`)
       continue
     }
-    steps = [...steps, { nr: bs.nr, text: bs.text, nach: bs.nach, zustand: bs.wartet !== undefined ? 'blockiert' : 'offen', ...(bs.wartet !== undefined ? { wartet: bs.wartet } : {}), ...abVon(bs.nr) }]
+    steps = [...steps, schrittAusBlock(bs, zeiten.get(bs.nr))]
     neuNrn.push(bs.nr)
   }
   if (steps.length > PLAN_MAX_SCHRITTE) return nein(`höchstens ${PLAN_MAX_SCHRITTE} Schritte (${steps.length}) – teile es in zwei Pläne`, false)
@@ -733,9 +741,8 @@ function planZeile(p: Plan, k: PlanKontext): string {
   else if (verwaist !== undefined) dran = mitStand(verwaist, 'verwaist')
   else if (naechster !== undefined) dran = mitStand(naechster, 'frei')
   else {
-    const spaeter = wartetAufZeit(p, k.jetzt)
-    const wartet = p.schritte.find(s => s.zustand === 'blockiert')
-    dran = spaeter !== undefined ? `nichts frei (P${p.nr}.${spaeter.nr} erst ab ${zeitText(spaeter.ab!)})` : wartet !== undefined ? `nichts frei (P${p.nr}.${wartet.nr} wartet auf #${wartet.wartet ?? '?'})` : 'nichts frei'
+    const grund = keinFreiGrund(p, k.jetzt)
+    dran = grund !== '' ? `nichts frei (${grund})` : 'nichts frei'
   }
   const zeile = `${kopf} · ${dran}`
   return zeile.length > PLAN_ZEILE_MAX ? `${zeile.slice(0, PLAN_ZEILE_MAX - 1)}…` : zeile
@@ -997,9 +1004,7 @@ export function schrittHand(plan: Plan, nr: number, tun: 'erledigt' | 'offen' | 
   const s = plan.schritte.find(x => x.nr === nr)
   const id = `P${plan.nr}.${nr}`
   if (s === undefined) return { plan, ok: false, antwort: `${id} gibt es nicht (P${plan.nr} hat die Schritte 1–${plan.schritte.length}).` }
-  const frisch = ohneBearbeiter(s)
-  delete frisch.wartet
-  delete frisch.ab
+  const frisch = ohneBedingung(ohneBearbeiter(s))
   let neu: Schritt
   if (tun === 'erledigt') {
     delete frisch.stand
