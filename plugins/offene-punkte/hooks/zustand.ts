@@ -72,6 +72,8 @@ export const z = {
   app: false,
   // Option mitteilungen, von register gesetzt.
   mitteilungen: true,
+  // Option widgetVonSelbst, von register gesetzt.
+  widgetVonSelbst: true,
   // Aufrufe fuer Windows-Meldungen laufen nacheinander.
   meldeKette: Promise.resolve() as Promise<void>,
   // Kam die letzte Eingabe von einem Menschen (Tastatur, Handy) oder von einer Maschine (Peer-Nachricht,

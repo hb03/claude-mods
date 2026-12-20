@@ -15,10 +15,10 @@ const punkt = (id: string, extra: Partial<Punkt> = {}): Punkt => ({
   status: 'offen', zurueckgestellt: 0, ohneBezug: 0, erstellt: 1, sitzung: 'A', ...extra,
 })
 
-type Welt = { dateien: Map<string, string>; gemeldet: { text: string; title?: string; key?: string; at?: number; delayMs?: number; untilBack?: boolean }[]; zurueck: string[]; toasts: string[]; haiku: number; offen: unknown[] }
+type Welt = { dateien: Map<string, string>; gemeldet: { text: string; title?: string; key?: string; at?: number; delayMs?: number; untilBack?: boolean }[]; zurueck: string[]; toasts: string[]; haiku: number; offen: unknown[]; flaechen: string[] }
 
 function welt(on: On, einstieg: string | undefined, dateien = new Map<string, string>(), os?: string): Welt {
-  const w: Welt = { dateien, gemeldet: [], zurueck: [], toasts: [], haiku: 0, offen: [] }
+  const w: Welt = { dateien, gemeldet: [], zurueck: [], toasts: [], haiku: 0, offen: [], flaechen: [] }
   on('ui.status', () => ({ value: undefined }) as never)
   on('ui.log', () => ({ value: undefined }) as never)
   on('ui.toast', (_, e) => { w.toasts.push(String(e.text)); return { value: undefined } as never })
@@ -30,7 +30,7 @@ function welt(on: On, einstieg: string | undefined, dateien = new Map<string, st
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('session.start', (_, e) => ({ cwd: e.cwd }) as never)
   on('session.attach', (_, e) => ({ clientId: e.clientId }) as never)
-  on('session.surfaces', () => ({ value: [] }) as never)
+  on('session.surfaces', () => ({ value: w.flaechen }) as never)
   on('session.root', () => ({ value: '/projekt' }) as never)
   on('session.id', () => ({ value: 'A' }) as never)
   on('session.messages', () => ({ value: [] }) as never)
@@ -298,6 +298,72 @@ describe('Pane und Widget in der App', () => {
     expect(await ui.find({ type: 'Text', text: /Logo/ })).toBeUndefined()
     expect(await ui.find({ type: 'Button' })).toBeUndefined()
     await ui.unmount()
+  })
+
+  test('öffnet sich beim Start von selbst, wenn etwas offen ist', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const w = welt(on, 'claude-desktop', ablage(punkt('Logo', { nr: 1 })))
+    await start($)
+    await uhr.settle()
+    expect(w.offen).toMatchObject([{ id: 'offene-punkte', placement: 'widget' }])
+  })
+
+  test('ohne offene Punkte erst mit dem ersten, danach nicht noch einmal', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const w = welt(on, 'claude-desktop')
+    await start($)
+    await uhr.settle()
+    expect(w.offen).toEqual([])
+    await fertig($, BLOCK)
+    await uhr.settle()
+    expect(w.offen.length).toBe(1)
+    await fertig($, BLOCK.replace('Freigabe Push', 'Neues Logo'))
+    await uhr.settle()
+    expect(w.offen.length).toBe(1)
+  })
+
+  test('ein schon offenes Pane bleibt, wie es ist', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const w = welt(on, 'claude-desktop', ablage(punkt('Logo', { nr: 1 })))
+    on('ui.panes', () => ({ value: [{ id: 'offene-punkte', title: 'Offene Punkte', isShown: true, isFocused: false, isPlaced: true }] }) as never)
+    await start($)
+    await uhr.settle()
+    expect(w.offen).toEqual([])
+  })
+
+  test('nicht am Handy und nicht neben einem Terminal', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const w = welt(on, 'cli', ablage(punkt('Logo', { nr: 1 })))
+    w.flaechen = ['mobile']
+    await start($)
+    await uhr.settle()
+    w.flaechen = ['terminal', 'desktop']
+    await $.session.attach({ surface: 'desktop', clientId: 'd1' } as never)
+    await fertig($, BLOCK)
+    await uhr.settle()
+    expect(w.offen).toEqual([])
+  })
+
+  test('hängt sich die App später an, öffnet es sich dann', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const w = welt(on, 'sdk-cli', ablage(punkt('Logo', { nr: 1 })))
+    await start($)
+    await uhr.settle()
+    expect(w.offen).toEqual([])
+    w.flaechen = ['desktop']
+    await $.session.attach({ surface: 'desktop', clientId: 'd1' } as never)
+    await uhr.settle()
+    expect(w.offen).toMatchObject([{ placement: 'widget' }])
+  })
+
+  test('Option widgetVonSelbst aus: nur auf Befehl', { options: { widgetVonSelbst: false } }, async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const w = welt(on, 'claude-desktop', ablage(punkt('Logo', { nr: 1 })))
+    await start($)
+    await uhr.settle()
+    expect(w.offen).toEqual([])
+    await befehl($, 'widget')
+    expect(w.offen.length).toBe(1)
   })
 
   test('/offen widget fragt nach der kleinen Form', async ($, on) => {

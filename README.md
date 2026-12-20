@@ -1,45 +1,132 @@
-# claude-mods
+<p align="center">
+  <img src="assets/hero.svg" alt="Claude fragt. Du klickst. Nichts geht unter. Beispiel: Eine Freigabe steht mit Antwortknöpfen über der Eingabe." width="100%">
+</p>
 
-Mods für [Claude Code](https://claude.com/claude-code) (deutschsprachig), als Plugin-Marktplatz.
+<p align="center">
+  <a href="#in-einer-minute-startklar"><b>Installieren</b></a> ·
+  <a href="#so-nutzt-du-es"><b>Nutzen</b></a> ·
+  <a href="#weitere-plugins"><b>Weitere Plugins</b></a> ·
+  <a href="#häufige-fragen"><b>Häufige Fragen</b></a>
+</p>
 
-| Mod | Was er tut |
-|---|---|
-| `kontext-anzeige` | Hinweise zur richtigen Zeit: `/compact` vorschlagen, bevor der Auto-Compact zuschlägt; warnen, kurz bevor der Prompt-Cache abläuft; 5-h- und Wochenlimit im Blick. `/kontext` zeigt Kontext, Cache und Verbrauch im Detail; `/kontext warn 300k` setzt die Token-Schwelle für den Hinweis (Option `warnTokens`, gilt für alle Sitzungen des Rechners, `aus` schaltet ab, `standard` nimmt wieder die Option); `/kontext test` probiert aus, welche Einblendungen auf der verbundenen Oberfläche (Handy, Fernsteuerung) ankommen. Die Warnungen stehen mit `offene-punkte` über der Eingabe. Schreibt Cache-Restzeit und Trefferquote nach `~/.claude/kontext-anzeige/` für die Statuszeile. |
-| `offene-punkte` | Führt, was noch offen ist – Entscheidungen und Aufgaben, blockierende zuerst – und fragt es über der Eingabe ab, immer auch mit „Eigene Antwort …“. Claude trägt die Punkte als Block ```` ```offen ```` am Ende seiner Antwort ein und schließt Erledigtes per „erledigt: #3“; Haiku fasst nur nach, wenn eine Antwort fragt und nichts eingetragen wurde, gleicht stündlich mit Commits ab und schreibt den Überblick der Sitzung fort. Die Liste liegt je Projekt in `offene-punkte/offen.md` und `offen.json` (claude-web) und geht in die nächste Sitzung mit; `/offen übergabe` schreibt eine Übergabe und leert den Verlauf. Gedanken (`/offen gedanke`), Befehle von außen (`eingang.txt`), Kosten und Nutzung (`/offen kosten`). Mehrere Sitzungen in einem Projekt schreiben unter einer Sperre und halten Geschlossenes als Grabstein. Alles Weitere in [plugins/offene-punkte/README.md](plugins/offene-punkte/README.md). |
-| `push-wache` | Prüft vor jedem `git push`, den Claude in ein öffentliches Repo macht (GitHub, GitLab, Bitbucket, Codeberg), die neuen Commits: eigene Muster wie Namen, Servernamen oder Pfade (Option `muster`, ein regulärer Ausdruck), Autor- und Committer-Mails (Option `mails`, Standard: GitHub-noreply) und typische Geheimnisse (API-Schlüssel, Tokens, private Schlüssel, Passwörter). Bei einem Fund fragt der eingebaute Frage-Dialog mit den Fundstellen: abbrechen oder trotzdem pushen. Pushes von Hand im Terminal sieht sie nicht. |
-| `commit-erinnerung` | Läuft ein Testbefehl grün durch (phpunit, pest, npm/pnpm/yarn test, pytest, vitest, jest, cargo/go/make test, `claude plugin test` u. a.; weitere per Option `testbefehle`) und liegen danach uncommittete Änderungen im Repo, bekommt Claude still einen Hinweis, den Arbeitsschritt zu committen – für denselben Stand nur einmal. Fehlschläge erkennt er auch hinter einer Pipe (`npm test \| tail`). |
-| `haiku-helfer` | Drei Subagenten auf Haiku für Fleißarbeit: `log-sucher` sichtet Logs und lange Ausgaben und meldet nur den Befund, `datei-finder` findet Dateien und Stellen (`pfad:zeile`), `status-abfrage` fragt Geräte und Dienste nur lesend ab. Ihre Beschreibung sagt „use proactively“, so gibt Claude solche Aufgaben von selbst an das günstige Modell ab, statt sie mit dem Hauptmodell zu erledigen. |
-| `hintergrund-befehle` | Gibt jeder Sitzung (auch nach einer Compaction) als eigenen Abschnitt im Systemprompt die Regel mit, Shell-Befehle, die voraussichtlich länger als etwa eine Minute brauchen – `git clone`, Installationen (winget, apt, pip, npm), Builds, große Downloads, Einrichtungsskripte, lange Tests –, selbst mit `run_in_background` zu starten und danach nicht zu pollen; kurze Befehle, deren Ergebnis sofort gebraucht wird, bleiben im Vordergrund. Muss der Nutzer trotzdem einen Bash- oder PowerShell-Befehl per Strg+B wegschieben, bekommt Claude still einen Hinweis am Ergebnis. |
-| `sitzungsname` | Der Sitzungsname endet immer auf den Repo-Namen: Aus `/rename test` wird beim nächsten Prompt `test · repo`, auch wenn die Sitzung in der App umbenannt wurde. Ohne eigenen Namen übernimmt der Hook ab dem zweiten Prompt Claudes automatischen Titel als `Titel · repo`. Namen in der alten Reihenfolge `repo · test` dreht der Hook beim nächsten Prompt um. Unter Windows zeigt das Konsolenfenster `Claude · <Name>`; dafür muss `CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1` gesetzt sein (macht `einrichten.ps1`). Reine Shell-Hooks, kein Mod. |
+Claude Code arbeitet lange am Stück, und mittendrin steht eine Frage an dich. Drei Antworten später ist sie nach oben gescrollt, und in der nächsten Sitzung weiß keiner mehr davon.
 
-Dazu `statusline.sh`: eine Statuszeile unter der Eingabe mit Repo, Zweig, Modell und Aufwand, Kontextbalken,
-Zeit seit dem letzten Lebenszeichen (⏱, mit `kontext-anzeige`, gelb oder rot bei verdächtiger Stille), Cache (Restzeit und Treffer, mit `kontext-anzeige`), 5-h- und Wochenlimit, Kosten und geänderten Zeilen.
-Läuft unter Linux, macOS und Windows (Git-Bash); braucht `jq` und `gawk`. Am besten mit einer Schrift, die Emojis zeigt
-(z. B. im Windows Terminal).
+**`offene-punkte` holt solche Fragen zurück.** Das Plugin sammelt, was Claude von dir braucht, zeigt es direkt über der Eingabe und nimmt Offenes in die nächste Sitzung mit.
 
-## Installieren
+## In einer Minute startklar
 
-Unter Windows alles auf einmal (git, jq, Claude Code, Marketplace mit Auto-Update, alle Plugins, Hook,
-Statuszeile), in PowerShell:
+Gib diese beiden Zeilen nacheinander in Claude Code ein:
 
-```
-irm https://raw.githubusercontent.com/hb03/claude-mods/main/einrichten.ps1 | iex
-```
-
-Von Hand, in Claude Code:
-
-```
+```text
 /plugin marketplace add hb03/claude-mods
-/plugin install kontext-anzeige@eigene-plugins
-/plugin install offene-punkte@eigene-plugins
-/plugin install push-wache@eigene-plugins
-/plugin install commit-erinnerung@eigene-plugins
-/plugin install haiku-helfer@eigene-plugins
-/plugin install hintergrund-befehle@eigene-plugins
-/plugin install sitzungsname@eigene-plugins
 ```
 
-Automatisch aktuell halten – in `~/.claude/settings.json`:
+```text
+/plugin install offene-punkte@eigene-plugins
+```
+
+Starte Claude Code danach neu. **Fertig, einrichten musst du nichts.** Arbeite einfach wie immer: Sobald Claude etwas von dir braucht, erscheint die Frage über der Eingabe.
+
+## So nutzt du es
+
+<p align="center">
+  <img src="assets/ablauf.svg" alt="1. Claude braucht dich: Die Frage steht über der Eingabe. 2. Du klickst: Antwort wählen, selbst schreiben oder auf später legen. 3. Claude macht weiter und hakt Erledigtes ab." width="100%">
+</p>
+
+### Der einfachste Weg
+
+**Lies die Frage, klick auf eine Antwort, fertig.** Claudes Empfehlung steht immer an erster Stelle. Passt keine Antwort, findest du unter „mehr …“ ein Feld für deine eigene und die Auswahl „Später“.
+
+Sind mehrere Fragen offen, beantworte sie einfach hintereinander. Das Plugin sammelt deine Antworten und schickt sie zusammen an Claude.
+
+### So holst du am meisten heraus
+
+| Wann | Was du tust | Was es dir bringt |
+|---|---|---|
+| **Am Anfang** | Schreib deine erste Nachricht wie gewohnt. | Offenes aus der letzten Sitzung ist wieder da. |
+| **Zwischendurch** | Beantworte, was über der Eingabe steht. Anderes legst du auf später. | Claude muss nicht auf dich warten, und du vergisst nichts. |
+| **Wenn dir etwas einfällt** | `/offen neu Impressum prüfen` | Der Gedanke ist notiert, ohne Claude zu unterbrechen. |
+| **Am Ende** | `/offen übergabe` | Claude schreibt auf, was die nächste Sitzung wissen muss, und leert den Verlauf. Du startest frisch weiter. |
+
+### Vier Befehle reichen
+
+| Eingabe | Wirkung |
+|---|---|
+| `/offen` | zeigt alles, was offen ist |
+| `/offen neu <Text>` | legt einen eigenen Punkt an |
+| `/erledigt 2` | hakt Punkt 2 ab |
+| `/offen übergabe` | schließt die Sitzung sauber ab |
+
+Die Nummer steht jeweils beim Punkt.
+
+<details>
+<summary><b>Noch mehr, wenn du es brauchst</b></summary>
+<br>
+
+| Du willst … | Eingabe |
+|---|---|
+| ohne Maus antworten | `/offen 2 a` oder `/offen 2 Nimm lieber Blau` |
+| einen Punkt verwerfen | `/weg 2` |
+| einen Punkt auf morgen legen | `/offen 2 später morgen` |
+| eine Idee für irgendwann festhalten | `/offen gedanke Dunkles Design anbieten` |
+| den Faden wiederfinden | `/zusammenfassung` |
+| ein großes Vorhaben verfolgen | Bitte Claude um einen Plan mit Schritten, `/offen plan` zeigt den Fortschritt. |
+| in der Desktop-App alles im Blick haben | `/offen widget` öffnet eine kleine Karte. |
+
+</details>
+
+Alle Befehle, Optionen und technischen Einzelheiten stehen in der [Dokumentation von offene-punkte](plugins/offene-punkte/README.md).
+
+## Weitere Plugins
+
+Nimm nur, was dir hilft:
+
+| Plugin | Was du davon hast |
+|---|---|
+| **`kontext-anzeige`** | Du erfährst rechtzeitig, wann `/compact` sinnvoll ist und wie viel von deinen Limits übrig ist. Details zeigt `/kontext`. Installiere es zusammen mit `offene-punkte`, das die Warnungen über der Eingabe anzeigt. |
+| **`push-wache`** | Bevor Claude in ein öffentliches Repo pusht, werden die neuen Commits auf Passwörter, Schlüssel und fremde Mailadressen geprüft. Bei einem Fund entscheidest du. |
+| **`commit-erinnerung`** | Sind die Tests grün und Änderungen noch nicht gesichert, wird Claude ans Committen erinnert. |
+| **`haiku-helfer`** | Logs sichten, Dateien suchen und Zustände abfragen übernimmt das günstigere Modell Haiku. |
+| **`hintergrund-befehle`** | Lange Installationen und Builds startet Claude im Hintergrund, statt dich warten zu lassen. |
+| **`sitzungsname`** | Sitzungen heißen `Thema · Projekt`, so findest du sie schnell wieder. |
+
+Installiert werden sie genauso, zum Beispiel:
+
+```text
+/plugin install push-wache@eigene-plugins
+```
+
+## Häufige Fragen
+
+<details>
+<summary><b>Wo liegen meine Daten?</b></summary>
+<br>
+
+Die Liste liegt als lesbare Datei auf deinem Rechner, in einem Git-Projekt im Ordner `offene-punkte/`. Das Plugin nimmt den Ordner lokal von Git aus, damit er nicht versehentlich im Commit landet. Zum Auswerten gehen Ausschnitte der Sitzung an Claude, über deinen normalen Zugang zu Claude Code.
+
+</details>
+
+<details>
+<summary><b>Kostet das zusätzlich?</b></summary>
+<br>
+
+Das Plugin ist kostenlos. Es verbraucht aber etwas von deinem Claude-Kontingent: Claude bekommt die offene Liste mit, und das kleine Modell Haiku fasst nach, wenn eine Frage sonst verloren ginge. `/offen kosten` zeigt, wie viel das ist.
+
+</details>
+
+<details>
+<summary><b>Die Fragen stören mich gerade. Was tun?</b></summary>
+<br>
+
+„Ausblenden“ neben der Frage schaltet sie für diese Sitzung aus, `/offen` holt sie zurück. Dauerhaft geht es mit der Option `fragenAnzeigen`; die Liste wird trotzdem weitergeführt.
+
+</details>
+
+<details>
+<summary><b>Wie bleiben die Plugins aktuell?</b></summary>
+<br>
+
+Von Hand mit `/plugin marketplace update eigene-plugins`. Von selbst geht es mit diesem Eintrag in `~/.claude/settings.json`:
 
 ```json
 "extraKnownMarketplaces": {
@@ -50,7 +137,35 @@ Automatisch aktuell halten – in `~/.claude/settings.json`:
 }
 ```
 
-Statuszeile – ebenfalls in `~/.claude/settings.json`; der Pfad ist der, unter dem Claude Code den Marktplatz ablegt:
+</details>
+
+<details>
+<summary><b>Wie werde ich ein Plugin wieder los?</b></summary>
+<br>
+
+```text
+/plugin uninstall offene-punkte@eigene-plugins
+```
+
+Deine Listen im Ordner `offene-punkte/` bleiben dabei liegen. Brauchst du sie nicht mehr, lösche den Ordner.
+
+</details>
+
+<details>
+<summary><b>Gibt es Einschränkungen?</b></summary>
+<br>
+
+Die Plugins sind deutschsprachig. Die meisten nutzen eine Schnittstelle von Claude Code, die noch als *early access* gilt und sich ändern kann. Halte deshalb Claude Code und die Plugins aktuell.
+
+</details>
+
+## Für Fortgeschrittene
+
+<details>
+<summary><b>Statuszeile mit Modell, Kontext, Limits und Kosten</b></summary>
+<br>
+
+`statusline.sh` zeigt unter der Eingabe Repo, Zweig, Modell, Kontextbalken, Limits, Kosten und geänderte Zeilen; mit `kontext-anzeige` kommen die Cache-Werte dazu. Gebraucht werden `jq` und `gawk`. Eintrag in `~/.claude/settings.json`:
 
 ```json
 "statusLine": {
@@ -60,11 +175,19 @@ Statuszeile – ebenfalls in `~/.claude/settings.json`; der Pfad ist der, unter 
 }
 ```
 
-Unter Windows: `"command": "\"C:/Program Files/Git/bin/bash.exe\" C:/Users/<name>/.claude/plugins/marketplaces/eigene-plugins/statusline.sh"`.
+Unter Windows mit Git-Bash:
 
-Neue Plugins automatisch installieren: `plugins-abgleich.sh` als SessionStart-Hook. Er installiert beim
-Start jedes Plugin aus dem Marktplatz, das unter `enabledPlugins` noch keinen Eintrag hat; deaktivierte
-bleiben aus. Updates macht `autoUpdate`. Braucht `jq`.
+```json
+"command": "\"C:/Program Files/Git/bin/bash.exe\" C:/Users/<name>/.claude/plugins/marketplaces/eigene-plugins/statusline.sh"
+```
+
+</details>
+
+<details>
+<summary><b>Neue Plugins aus dieser Sammlung von selbst installieren</b></summary>
+<br>
+
+`plugins-abgleich.sh` installiert beim Start jedes Plugin der Sammlung, das du noch nicht hast. Was du deaktiviert hast, bleibt aus. Gebraucht wird `jq`.
 
 ```json
 "hooks": {
@@ -74,24 +197,26 @@ bleiben aus. Updates macht `autoUpdate`. Braucht `jq`.
 }
 ```
 
-Alles zusammen richtet der Skill `skills/plugins-einrichten` ein (als ZIP auf claude.ai hochladen, dann steht er
-auf jedem Rechner bereit): „Plugins einrichten“ genügt.
+</details>
 
-## Hinweise
+<details>
+<summary><b>Mitentwickeln</b></summary>
+<br>
 
-- Die Mods nutzen die Plugin-Schnittstelle für Mods (Function Hooks) von Claude Code; sie ist noch als *early access*
-  gekennzeichnet und kann sich zwischen Versionen ändern.
-- `kontext-anzeige` zeichnet seit 0.4.0 keine eigene Zeile über der Eingabe mehr: die Werte stehen in der Statuszeile,
-  die Warnungen zeigt `offene-punkte` (mit Knopf für `/compact`).
-- `offene-punkte` ruft Haiku (Option `modell`) nur zum Nachfassen, zum stündlichen Abgleich und für den Überblick; was das kostet und was benutzt wird, steht in `offene-punkte/kosten.jsonl` und zeigt `/offen kosten`.
-- `offene-punkte` legt im Git-Repo den Ordner `offene-punkte/` an und trägt ihn in `.git/info/exclude` ein (lokal, die `.gitignore` bleibt unberührt). Außerhalb eines Repos liegt er unter `~/.claude/offene-punkte/<projektpfad>/`. Die Dateien bleiben auf dem Rechner; der Tagesverlauf wird nicht aufgeräumt. Laufen zwei Sitzungen im selben Projekt, schreiben sie unter einer Sperre und laden den Stand der anderen nach; wer den Punkt einer anderen Sitzung beantworten will, übernimmt ihn in `/offen`. Beim Start übernimmt eine Sitzung, was offen ist und keiner laufenden Sitzung gehört.
+Arbeite in einer eigenen Kopie, nicht unter `~/.claude/plugins/marketplaces/`: Das Auto-Update verwirft dort lokale Änderungen.
 
-## Entwickeln
+```text
+claude plugin test plugins/offene-punkte
+claude plugin validate .
+```
 
-`claude plugin test plugins/<mod>` führt die Tests aus, `claude plugin validate .` prüft Marktplatz und Mods.
-Nicht im Marketplace-Ordner unter `~/.claude/plugins/marketplaces/` arbeiten: das Auto-Update klont ihn neu und verwirft lokale Commits – in einer eigenen Arbeitskopie entwickeln und pushen.
-Version in `plugins/<mod>/.claude-plugin/plugin.json` und `.claude-plugin/marketplace.json` erhöhen, committen, pushen.
+Für eine neue Fassung die Version in `plugins/<name>/.claude-plugin/plugin.json` und in `.claude-plugin/marketplace.json` erhöhen.
 
-## Lizenz
+</details>
 
-MIT
+---
+
+<p align="center">
+  <b>Probier es in deiner nächsten Sitzung aus:</b> <a href="#in-einer-minute-startklar">zwei Zeilen, dann läuft es.</a><br>
+  <sub>Freie Software unter der <a href="LICENSE">MIT-Lizenz</a> · Fehler gefunden oder eine Idee? <a href="https://github.com/hb03/claude-mods/issues">Schreib ein Issue.</a></sub>
+</p>

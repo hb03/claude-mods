@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+  <title id="t">So läuft es</title>
+  <desc id="d">Claude braucht etwas von dir, du antwortest mit einem Klick, Claude arbeitet weiter und hakt den Punkt ab.</desc>
+  <rect width="1200" height="300" rx="24" fill="#151a27"/>
+  <g fill="none" stroke="#5b6580" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M382 150h36m-10-10 10 10-10 10"/>
+    <path d="M782 150h36m-10-10 10 10-10 10"/>
+  </g>
+  <g transform="translate(40 40)">
+    <rect width="320" height="220" rx="16" fill="#1e2435"/>
+    <circle cx="46" cy="50" r="20" fill="#d96c42"/>
+    <text x="46" y="57" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+    <text x="26" y="112" font-size="24" font-weight="700" fill="#fff">Claude braucht dich</text>
+    <text x="26" y="148" font-size="18" fill="#b9c0d0">Die Frage steht sofort über</text>
+    <text x="26" y="174" font-size="18" fill="#b9c0d0">der Eingabe, mit Vorschlägen.</text>
+  </g>
+  <g transform="translate(440 40)">
+    <rect width="320" height="220" rx="16" fill="#1e2435"/>
+    <circle cx="46" cy="50" r="20" fill="#d96c42"/>
+    <text x="46" y="57" font-size="20" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+    <text x="26" y="112" font-size="24" font-weight="700" fill="#fff">Du klickst</text>
+    <text x="26" y="148" font-size="18" fill="#b9c0d0">Antwort wählen, selbst</text>
+    <text x="26" y="174" font-size="18" fill="#b9c0d0">schreiben oder auf später legen.</text>
+  </g>
+  <g transform="translate(840 40)">
+    <rect width="320" height="220" rx="16" fill="#1e2435"/>
+    <circle cx="46" cy="50" r="20" fill="#2f9e68"/>
+    <path d="m37 50 7 7 12-14" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="26" y="112" font-size="24" font-weight="700" fill="#fff">Claude macht weiter</text>
+    <text x="26" y="148" font-size="18" fill="#b9c0d0">Erledigtes hakt Claude ab,</text>
+    <text x="26" y="174" font-size="18" fill="#b9c0d0">Offenes bleibt auf der Liste.</text>
+  </g>
+</svg>

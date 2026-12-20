@@ -18,7 +18,7 @@ Mod für Claude Code: führt, was in einer Sitzung noch offen ist – Entscheidu
 ## In der Claude-App (ab 0.21.0)
 
 - **Erkennung.** Die App startet Sitzungen über das SDK und meldet `isInteractive: false`. Der Mod erkennt sie an `CLAUDE_CODE_ENTRYPOINT=claude-desktop` oder an einer angehängten Oberfläche (`session.attach`) und läuft dort wie im Terminal, samt Haiku. Getipptes kommt dort mit Herkunft `sdk`; Ereignisse der App (`<ci-monitor-event>`, `<side-sessions-event>`) zählen als Maschine.
-- **Widget.** `/offen widget` oder das minimierte Pane: Zahl der offenen Punkte, der dringendste, bis zu zwei Planbalken. Antworten geht nur im großen Pane.
+- **Widget.** `/offen widget` oder das minimierte Pane: Zahl der offenen Punkte, der dringendste, bis zu zwei Planbalken. Antworten geht nur im großen Pane. In der Desktop-App öffnet es sich von selbst, sobald etwas offen ist – einmal je Sitzung, geschlossen bleibt es zu (Option `widgetVonSelbst`).
 - **Rechtsklick.** Auf markiertem Text im Gespräch: „Als offenen Punkt“ und „Als Gedanke“.
 - **Mitteilungen** (Option `mitteilungen`). Ein neuer blockierter Punkt meldet sich nach einer Minute, wenn du bis dahin nicht zurück bist (unter Windows: wenn er dann noch offen ist und du in der Sitzung nichts getippt hast); ein zurückgelegter am Tag um 8 Uhr (höchstens sieben Tage voraus, weiter entfernte plant die nächste Sitzung ein). Erledigtes nimmt seine Mitteilung zurück. Unter Windows zeigt der Mod sie selbst über Windows PowerShell (Absender „Windows PowerShell“), weil die App Mitteilungen von Plugins noch nicht freigeschaltet hat; den Termin um 8 Uhr hält Windows, auch ohne laufende Sitzung. Wird die Sitzung innerhalb der Minute archiviert oder beendet, kommt keine.
 - **Keine Doppelfragen.** Eine Frage allein in der letzten Zeile bekommt von der App schon Knöpfe: Claude schreibt dafür keinen Block, und Haiku fasst sie nicht nach. Sie steht damit nicht in `offen.md`.
@@ -88,6 +88,7 @@ Im Git-Repo `<projekt>/offene-punkte/` (in `.git/info/exclude` eingetragen), son
 | `haikuBisProzent` | 85 | darüber (5-Stunden-Fenster) kein Haiku mehr |
 | `fragenAnzeigen` | true | aus: nur Statuszeile und `/offen` |
 | `mitteilungen` | true | Systemmeldungen in der Claude-App |
+| `widgetVonSelbst` | true | Widget in der Desktop-App von selbst öffnen, sobald etwas offen ist |
 
 Ohne Menschen davor (`claude -p`, SDK) bleibt der Mod still; Antworten auf Maschinen-Eingaben (Peer-Nachrichten, Zeitpläne, claude-webs Klärung) werden nicht ausgewertet.
 

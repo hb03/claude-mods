@@ -30,7 +30,7 @@ import {
   aufnehmen, eingangLesen, eingangPlanen, gedankeNotieren, gedankenDatei, gedankeTun, gedankeVermerken, offenKommando, punkteEintragen, punktNotieren, startKontext,
   uebergabeAnkuendigen, wiederOeffnen,
 } from './kommandos'
-import { appErkennen, mitteilen, nutzerIstDa } from './app'
+import { appErkennen, mitteilen, nutzerIstDa, widgetZeigen } from './app'
 import { planBalken, widget } from './desktop'
 import { kopf, kurzbefehle, optionenText, wahl } from './oberflaeche'
 import { nutzung } from './dateien'
@@ -72,6 +72,7 @@ export const register: Register = (on, options) => {
   z.fragenAnzeigen = options.fragenAnzeigen !== false
   z.budgetGrenze = Number(options.haikuBisProzent ?? BUDGET_GRENZE) || BUDGET_GRENZE
   z.mitteilungen = options.mitteilungen !== false
+  z.widgetVonSelbst = options.widgetVonSelbst !== false
   z.app = false
   z.laeuft = false
   z.ort = null
@@ -149,6 +150,7 @@ export const register: Register = (on, options) => {
     if (z.interaktiv) takteStarten($)
     // Zurueckgelegtes meldet sich zum Termin, auch wenn es eine fruehere Sitzung zurueckgelegt hat (gleicher Schluessel, ersetzt).
     await mitteilen($, [], (await read($, punkteA)).filter(p => p.ruht?.bis !== undefined), await $.clock.now()).catch(() => undefined)
+    $.clock.after(0, () => void widgetZeigen($).catch(fehler => $.ui.log(`offene-punkte: Widget (${String(fehler)})`)))
     // Nach einem Neuladen des Plugins: was gesammelt wartete, wartet weiter (der Zeitgeber ist neu).
     await weiter($).catch(fehler => $.ui.log(`offene-punkte: ${String(fehler)}`))
     return next(e)
@@ -160,6 +162,7 @@ export const register: Register = (on, options) => {
     if (e.surface === 'terminal' || z.app) return r
     z.app = true
     $.ui.invalidate('prompt.context')
+    $.clock.after(0, () => void widgetZeigen($).catch(fehler => $.ui.log(`offene-punkte: Widget (${String(fehler)})`)))
     if (!z.interaktiv) {
       z.interaktiv = true
       $.clock.after(0, () => {

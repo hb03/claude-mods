@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+  <title id="t">offene-punkte für Claude Code</title>
+  <desc id="d">Beispiel: Claude wartet auf eine Freigabe, die Frage steht mit Antwortknöpfen über der Eingabe.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b1a2e"/>
+      <stop offset="1" stop-color="#0f1420"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#e07a4f" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#e07a4f" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="rund"><rect width="1200" height="520" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#rund)">
+    <rect width="1200" height="520" fill="url(#bg)"/>
+    <circle cx="1060" cy="60" r="380" fill="url(#glow)"/>
+
+    <text x="64" y="112" font-size="20" font-weight="600" fill="#f0a27f">Mod für Claude Code</text>
+    <text x="64" y="186" font-size="54" font-weight="700" fill="#ffffff">Claude fragt.</text>
+    <text x="64" y="248" font-size="54" font-weight="700" fill="#ffffff">Du klickst.</text>
+    <text x="64" y="310" font-size="54" font-weight="700" fill="#f0a27f">Nichts geht unter.</text>
+    <text x="64" y="372" font-size="21" fill="#b9c0d0">Jede Entscheidung und jede Aufgabe</text>
+    <text x="64" y="402" font-size="21" fill="#b9c0d0">bleibt sichtbar, bis sie erledigt ist.</text>
+    <text x="64" y="456" font-size="19" fill="#8f98ab" font-family="ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace">offene-punkte</text>
+
+    <g transform="translate(580 64)">
+      <rect width="556" height="392" rx="16" fill="#151a27" stroke="#2d3548"/>
+      <text x="28" y="46" font-size="17" fill="#8f98ab">Claude</text>
+      <text x="28" y="76" font-size="18" fill="#e4e8f1">Die neue Startseite ist fertig, alle Tests sind grün.</text>
+
+      <rect x="20" y="104" width="516" height="196" rx="12" fill="#1d1a24" stroke="#e5534b" stroke-width="1.5"/>
+      <text x="40" y="140" font-size="18" font-weight="700" fill="#ff7b72">■ Blockiert #3<tspan fill="#8f98ab" font-weight="400"> (1 von 2)</tspan></text>
+      <text x="40" y="172" font-size="20" font-weight="700" fill="#ffffff">Startseite veröffentlichen</text>
+      <text x="40" y="202" font-size="18" fill="#c8cedb">Soll die neue Startseite jetzt online gehen?</text>
+      <g font-size="17" text-anchor="middle">
+        <rect x="40" y="232" width="178" height="42" rx="9" fill="#d96c42"/>
+        <text x="129" y="259" fill="#ffffff" font-weight="600">a) Ja, jetzt</text>
+        <rect x="230" y="232" width="172" height="42" rx="9" fill="#2a3144"/>
+        <text x="316" y="259" fill="#e4e8f1">b) Erst ansehen</text>
+        <rect x="414" y="232" width="102" height="42" rx="9" fill="#2a3144"/>
+        <text x="465" y="259" fill="#e4e8f1">mehr …</text>
+      </g>
+
+      <rect x="20" y="320" width="516" height="50" rx="12" fill="#0f131d" stroke="#2d3548"/>
+      <text x="40" y="351" font-size="17" fill="#7f899d">Nachricht an Claude …</text>
+    </g>
+  </g>
+</svg>
