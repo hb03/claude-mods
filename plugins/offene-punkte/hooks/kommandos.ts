@@ -79,7 +79,7 @@ export async function uebergabeSchreiben($: EngineInterface, clear: boolean): Pr
 }
 
 /** /clear nach der Uebergabe; nimmt die Engine es nicht an, liegt es in der (leeren) Eingabe. */
-async function clearNachUebergabe($: EngineInterface) {
+export async function clearNachUebergabe($: EngineInterface) {
   try {
     await $.command.run({ command: 'clear' })
   } catch (fehler) {

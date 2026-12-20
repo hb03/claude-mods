@@ -150,6 +150,8 @@ Den Fortschritt siehst du auch in der Statuszeile und in der Desktop-App als Bal
 | Gelb | Du kannst beenden, aber Änderungen liegen nur auf deinem Rechner, also nicht committet oder nicht gepusht. |
 | Rot | Noch nicht beenden. Der Grund steht dabei, zum Beispiel ein laufender Agent. |
 
+Bei Grün und Gelb kannst du auch gleich frisch weiterarbeiten: „Verlauf leeren (/clear)“ beginnt eine neue Unterhaltung, die die Übergabe mitbekommt.
+
 ## Weitere Plugins
 
 Nimm nur, was dir hilft:

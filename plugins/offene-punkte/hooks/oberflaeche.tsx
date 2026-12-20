@@ -15,14 +15,20 @@ type Els = ReturnType<EngineInterface['ui']['resolve']>
 export const schlussFarbe = (a: Abschluss): string => ({ gesichert: 'green', hinweis: 'yellow', offen: 'red' })[a.stand]
 export const schlussTitel = (a: Abschluss): string => `${a.stand === 'offen' ? '✗' : '✓'} ${a.titel}`
 
-/** Das Ergebnis von /offen abschluss; `zu` nur dort, wo man es wegklicken kann (Band). */
-export function abschlussKarte(els: Els, a: Abschluss, zu?: () => void) {
+/** Das Ergebnis von /offen abschluss; `tun` nur im Band. /clear gibt es erst, wenn die Uebergabe steht (nicht bei „offen“). */
+export function abschlussKarte(els: Els, a: Abschluss, tun?: { zu: () => void; clear: () => void }) {
   const { Box, Button, Text } = els
   return (
     <Box key="abschluss" flexDirection="column" borderStyle="round" borderColor={schlussFarbe(a)} paddingX={1}>
       <Text color={schlussFarbe(a)} bold wrap="wrap">{schlussTitel(a)}</Text>
       {a.zeilen.map((t, i) => <Text key={`abschluss-${i}`} wrap="wrap">{t}</Text>)}
-      {zu !== undefined && <Button key="abschluss-zu" label="Ausblenden" onPress={zu} />}
+      {tun !== undefined && (
+        <Box key="abschluss-knoepfe" flexDirection="row">
+          {a.stand !== 'offen' && <Button key="abschluss-clear" label="Verlauf leeren (/clear)" onPress={tun.clear} />}
+          {a.stand !== 'offen' && <Text> </Text>}
+          <Button key="abschluss-zu" label="Ausblenden" onPress={tun.zu} />
+        </Box>
+      )}
     </Box>
   )
 }

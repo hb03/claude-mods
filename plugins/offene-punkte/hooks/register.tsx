@@ -27,7 +27,7 @@ import {
 import { abgleich, abgleichPlanen, auswerten, ueberblickErneuern } from './haiku'
 import { lebenPlanen, plaeneKurz, planEingang, planEinspielen, planPruefen, planPunkteFrei, planSitzungWechsel } from './plaene'
 import {
-  aufnehmen, eingangLesen, eingangPlanen, gedankeNotieren, gedankenDatei, gedankeTun, gedankeVermerken, offenKommando, punkteEintragen, punktNotieren, startKontext,
+  aufnehmen, clearNachUebergabe, eingangLesen, eingangPlanen, gedankeNotieren, gedankenDatei, gedankeTun, gedankeVermerken, offenKommando, punkteEintragen, punktNotieren, startKontext,
   uebergabeAnkuendigen, uebergabeSchreiben, wiederOeffnen,
 } from './kommandos'
 import { abschlussPruefen } from './abschluss'
@@ -591,8 +591,8 @@ export const register: Register = (on, options) => {
 
     const els = $.ui.resolve(e)
     const { Box, Button, Markdown, Text } = els
-    const schlussZu = () => void update($, abschlussA, () => null)
-    const warnZeilen = [...(schluss !== null ? [abschlussKarte(els, schluss, schlussZu)] : []), ...zeigen.map(w => (
+    const schlussTun = { zu: () => void update($, abschlussA, () => null), clear: () => void clearNachUebergabe($) }
+    const warnZeilen = [...(schluss !== null ? [abschlussKarte(els, schluss, schlussTun)] : []), ...zeigen.map(w => (
       <Box key={`warn-${w.schluessel}`} flexDirection="row" flexWrap="wrap">
         <Text color="red" wrap="wrap">⚠ {w.text} </Text>
         {mitCompact(w) && <Button key={`compact-${w.schluessel}`} label="/compact" onPress={() => void eintragen($, '/compact ')} />}
