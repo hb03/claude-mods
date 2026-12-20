@@ -32,7 +32,7 @@ import {
 } from './kommandos'
 import { abschlussPruefen } from './abschluss'
 import { appErkennen, mitteilen, nutzerIstDa, widgetZeigen } from './app'
-import { planBalken, widget } from './desktop'
+import { planBalken, schritteKnopf, schritteListe, widget } from './desktop'
 import { menue } from './menue'
 import { abschlussKarte, kopf, kurzbefehle, optionenText, wahl } from './oberflaeche'
 import { nutzung } from './dateien'
@@ -49,6 +49,7 @@ const warnungenAusA = atom({ plugin: 'offene-punkte', key: 'warnungenAus' } as c
 const abschickenA = atom({ plugin: 'offene-punkte', key: 'abschicken' } as const, { sekunden: 0, inEingabe: false })
 const gedankenStandA = atom({ plugin: 'offene-punkte', key: 'gedankenStand' } as const, 0)
 const planStandA = atom({ plugin: 'offene-punkte', key: 'planStand' } as const, 0)
+const planAufA = atom({ plugin: 'offene-punkte', key: 'planAuf' } as const, [])
 const abschlussA = atom({ plugin: 'offene-punkte', key: 'abschluss' } as const, null)
 const menueA = atom({ plugin: 'offene-punkte', key: 'menue' } as const, { art: '', titel: '', text: '' })
 const warnungenA = atom({ plugin: 'kontext-anzeige', key: 'warnungen' } as const, [] as Warnung[])
@@ -663,11 +664,15 @@ export const register: Register = (on, options) => {
     // Gedanken aus der Datei; der Stand-Zaehler sorgt dafuer, dass das Pane nach einer Aenderung neu zeichnet.
     await read($, gedankenStandA)
     await read($, planStandA)
-    const { zeilen: plaene, kurz, weiter: nrn } = await plaeneKurz($).catch(() => ({ zeilen: [] as string[], kurz: [], weiter: [] as number[] }))
+    const { zeilen: plaene, kurz, weiter: nrn, schritte } = await plaeneKurz($).catch(() => ({ zeilen: [] as string[], kurz: [], weiter: [] as number[], schritte: {} }))
     const weiter = { nrn, tun: (nr: number) => void planWeiterKnopf($, nr) }
     const app = e.surface === 'desktop'
     if (app && e.props.placement === 'widget') return widget(els, fragbar(punkte, s), ruhend.length, kurz, await read($, abschlussA), weiter)
-    const balken = app ? planBalken(els, kurz, true, weiter) : []
+    const auf = {
+      nrn: await read($, planAufA), schritte,
+      um: (nr: number) => void update($, planAufA, l => (l.includes(nr) ? l.filter(x => x !== nr) : [...l, nr])),
+    }
+    const balken = app ? planBalken(els, kurz, true, weiter, auf) : []
     const gedanken = ((await gedankenDatei($))?.d.gedanken ?? []).filter(x => gedankeZustand(x) !== 'verarbeitet')
 
     const schluss: Abschluss | null = await read($, abschlussA)
@@ -703,9 +708,14 @@ export const register: Register = (on, options) => {
         {balken.length > 0 ? balken : plaene.map((text, i) => {
           const nr = kurz[i]?.nr ?? 0
           return (
-            <Box key={`plan-${nr}`} flexDirection="row" flexWrap="wrap">
-              <Text wrap="wrap">{text} </Text>
-              {nrn.includes(nr) && <Button key={`weiter-${nr}`} label="Weiterarbeiten" onPress={() => weiter.tun(nr)} />}
+            <Box key={`plan-${nr}`} flexDirection="column">
+              <Box flexDirection="row" flexWrap="wrap">
+                <Text wrap="wrap">{text} </Text>
+                {schritteKnopf(els, nr, auf)}
+                <Text> </Text>
+                {nrn.includes(nr) && <Button key={`weiter-${nr}`} label="Weiterarbeiten" onPress={() => weiter.tun(nr)} />}
+              </Box>
+              {schritteListe(els, nr, auf)}
             </Box>
           )
         })}

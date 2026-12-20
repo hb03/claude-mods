@@ -87,8 +87,9 @@ Ein Punkt ist eine Frage an dich. **Ein Plan ist Arbeit für Claude, die mehrere
 
 1. **Anlegen:** Schreib zum Beispiel „Leg einen Plan mit Schritten an: Shop auf die neue Kasse umstellen“. Claude teilt die Arbeit auf, der Plan bekommt eine Nummer wie `P7`.
 2. **Abarbeiten:** Claude meldet, woran es arbeitet, und hakt Fertiges ab. Dafür muss es einen Beleg nennen: einen Commit oder was es geprüft hat.
-3. **Weitermachen:** Neue Sitzungen kennen den Stand des Plans. Soll Claude gleich den nächsten Schritt nehmen, klick beim Plan auf „Weiterarbeiten“ oder gib `/offen plan 7 weiter` ein.
-4. **Fertig:** Sind alle Schritte abgehakt, schließt sich der Plan und wandert ins Archiv.
+3. **Nachsehen:** Im Fenster von `/offen` klappt „Schritte zeigen“ beim Plan die einzelnen Schritte auf: was fertig ist, was läuft und worauf etwas wartet.
+4. **Weitermachen:** Neue Sitzungen kennen den Stand des Plans. Soll Claude gleich den nächsten Schritt nehmen, klick beim Plan auf „Weiterarbeiten“ oder gib `/offen plan 7 weiter` ein.
+5. **Fertig:** Sind alle Schritte abgehakt, schließt sich der Plan und wandert ins Archiv.
 
 `/offen plan 7` zeigt dir jederzeit, wo es steht:
 

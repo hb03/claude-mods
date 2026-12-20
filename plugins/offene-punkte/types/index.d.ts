@@ -145,6 +145,8 @@ declare module 'claude-code' {
       /** Die kleine Karte hat sich in dieser Sitzung schon von selbst geöffnet. */
       widgetGezeigt: boolean
       planStand: number
+      /** Nummern der Pläne, deren Schritte im Pane aufgeklappt sind. */
+      planAuf: number[]
       /** Ergebnis des letzten /offen abschluss; null, sobald weitergearbeitet wird. */
       abschluss: Abschluss | null
       menue: Menue

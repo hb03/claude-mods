@@ -389,6 +389,38 @@ describe('Pane und Widget in der App', () => {
     expect(w.toasts.at(-1)).toContain('P7 weiterzuführen')
   })
 
+  test('Plan: Schritte klappen im Pane auf und zu, jeder Plan für sich; im Widget gibt es den Knopf nicht', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const dateien = ablage(punkt('Logo', { nr: 1 }))
+    dateien.set('/projekt/offene-punkte/plaene/P7-umbau.md', PLAN)
+    dateien.set('/projekt/offene-punkte/plaene/P8-ruht.md', '# P8 Ruhend | ruht\nziel: x\n\n1 [ ] Später dran\n')
+    welt(on, 'claude-desktop', dateien)
+    await start($)
+    await uhr.settle()
+    for (const surface of ['desktop', 'terminal']) {
+      const ui = await $.ui.mount(pane(surface, 'dock'))
+      expect(await ui.find({ key: 'schritte-7-liste' })).toBeUndefined()
+      expect(await ui.find({ type: 'Button', text: 'Schritte zeigen (2)' })).toBeDefined()
+      await ui.press({ key: 'schritte-7' })
+      await uhr.settle()
+      expect(await ui.find({ type: 'Text', text: /✓ P7\.1 Erster/ })).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: /○ P7\.2 Zweiter/ })).toBeDefined()
+      expect(await ui.find({ key: 'schritte-8-liste' })).toBeUndefined()
+      await ui.press({ key: 'schritte-8' })
+      await uhr.settle()
+      expect(await ui.find({ type: 'Text', text: /○ P8\.1 Später dran/ })).toBeDefined()
+      expect(await ui.find({ key: 'schritte-7-liste' })).toBeDefined()
+      await ui.press({ key: 'schritte-7' })
+      await ui.press({ key: 'schritte-8' })
+      await uhr.settle()
+      expect(await ui.find({ key: 'schritte-7-liste' })).toBeUndefined()
+      await ui.unmount()
+    }
+    const klein = await $.ui.mount(pane('desktop', 'widget'))
+    expect(await klein.find({ key: 'schritte-7' })).toBeUndefined()
+    await klein.unmount()
+  })
+
   test('Plan: kein „Weiterarbeiten“, wenn er ruht oder nichts frei ist', async ($, on) => {
     const uhr = mock.clock(on, { now: JETZT })
     const dateien = ablage(punkt('Logo', { nr: 1 }))

@@ -8,9 +8,9 @@ import {
   nummerieren, offene, planBloeckeLesen, planCommitTreffer, planDateiName, planEinspielung, planLesen, planMarkenLesen, planNrAusName,
   planRuhePunkt, planText, planVerlaufEintrag, punktFrei, ruheFaellig, sitzungUebertragen, verlaufKopf, verwaistErkennen, wartendeAufGeschlossene,
   planAbgleichKandidaten, befehlEntfernen, indexAusVerlauf, planAnzeigeZeile, planDetailText, planIndexZeile, planListeText, planWeiterBitte, planWeiterMoeglich,
-  planZustandHand, schrittHand, planKurzFassung, planStatusText,
+  planZustandHand, schrittHand, planKurzFassung, planSchrittZeilen, planStatusText,
 } from './logik'
-import type { Kommando, Plan, PlanAbgleichErgebnis, PlanAbgleichKandidat, PlanKontext, PlanKurzFassung } from './logik'
+import type { Kommando, Plan, PlanAbgleichErgebnis, PlanAbgleichKandidat, PlanKontext, PlanKurzFassung, SchrittZeile } from './logik'
 import { z } from './zustand'
 import { ablageOrt, aendere, indexOhneSperre, lebende, lebenszeichen, mitSperre, nachladen, nummernAb, nutzung, schreiben, speichern, zeigeStatus } from './dateien'
 import { windowsHost } from './app'
@@ -408,11 +408,11 @@ export async function planWeiterKnopf($: EngineInterface, nr: number) {
   $.ui.toast(await planBefehl($, { art: 'plan-weiter', plan: nr }))
 }
 
-/** Die Kurzfassung der Pläne für offen.json (Feld `plaene`) und die Statuszeile; nur aktive und ruhende. */
-export async function plaeneKurz($: EngineInterface): Promise<{ kurz: PlanKurzFassung[]; status: string; zeilen: string[]; weiter: number[] }> {
+/** Die Kurzfassung der Pläne für offen.json (Feld `plaene`), die Statuszeile und die Schritte je Plan fürs Pane; nur aktive und ruhende. */
+export async function plaeneKurz($: EngineInterface): Promise<{ kurz: PlanKurzFassung[]; status: string; zeilen: string[]; weiter: number[]; schritte: Record<number, SchrittZeile[]> }> {
   const [dateien, kx] = [await plaeneLesen($), await planKontextBauen($)]
   const laufend = dateien.map(d => d.plan).filter(p => p.zustand === 'aktiv' || p.zustand === 'ruht')
-  return { kurz: laufend.map(p => planKurzFassung(p, kx)), status: planStatusText(laufend), zeilen: laufend.map(p => planAnzeigeZeile(p, kx)), weiter: laufend.filter(p => planWeiterMoeglich(p, kx)).map(p => p.nr) }
+  return { kurz: laufend.map(p => planKurzFassung(p, kx)), status: planStatusText(laufend), zeilen: laufend.map(p => planAnzeigeZeile(p, kx)), weiter: laufend.filter(p => planWeiterMoeglich(p, kx)).map(p => p.nr), schritte: Object.fromEntries(laufend.map(p => [p.nr, planSchrittZeilen(p, kx)])) }
 }
 
 /** Der Bestand: Index aus den vorhandenen antworten-*.md (Tage und Monate) aufbauen - ohne Haiku, beliebig oft. */

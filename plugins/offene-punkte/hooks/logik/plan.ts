@@ -956,18 +956,24 @@ export function planStatusText(plaene: readonly Plan[]): string {
 
 const SCHRITT_ZEICHEN: Record<SchrittZustand, string> = { offen: '○', inArbeit: '▶', erledigt: '✓', blockiert: '⏸', entfaellt: '✗', verwaist: '?' }
 
-/** /offen plan 7: alle Schritte mit Zustand, Beleg, Bearbeiter und Stand. */
-export function planDetailText(p: Plan, k: PlanKontext): string {
-  const kopf = [`P${p.nr} ${p.titel} · ${p.zustand} · ${fertigZahl(p)}/${p.schritte.length}`, p.ziel !== '' ? `Ziel: ${p.ziel}` : '', p.bezug !== '' ? `Bezug: ${p.bezug}` : '', p.details !== '' ? `Details: ${p.details}` : '', p.grund !== undefined && p.grund !== '' ? `Grund: ${p.grund}` : '']
-  const zeilen = p.schritte.map(s => {
+/** Ein Schritt als Zeile mit Zeichen, Beleg, Bearbeiter und Stand; `zustand` ist der wirksame (ein Schritt ohne lebende Sitzung ist verwaist). */
+export type SchrittZeile = { nr: number; zustand: SchrittZustand; text: string }
+
+export function planSchrittZeilen(p: Plan, k: PlanKontext): SchrittZeile[] {
+  return p.schritte.map(s => {
     const z = wirksam(s, k)
     const wer = z === 'inArbeit' ? ` (${s.sitzung === k.sitzung ? 'du' : `Sitzung ${sitzungKurz(s.sitzung ?? '')}`}${s.seit !== undefined ? ` seit ${uhrzeit(s.seit)}` : ''})`
       : z === 'verwaist' ? ` (verwaist, zuletzt Sitzung ${sitzungKurz(s.sitzung ?? '')})`
         : z === 'blockiert' ? ` (wartet auf #${s.wartet ?? '?'})` : z === 'erledigt' ? ` (${s.beleg ?? ''}${s.am !== undefined ? `, ${s.am}` : ''})` : z === 'entfaellt' ? ` (${s.grund ?? ''})` : ''
     const bedingung = z === 'offen' || z === 'blockiert' ? [z === 'offen' && s.nach.length > 0 ? `nach ${s.nach.join(', ')}` : '', zuFrueh(s, k.jetzt) ? `ab ${zeitText(s.ab!)}` : ''].filter(t => t !== '').join(', ') : ''
-    return `${SCHRITT_ZEICHEN[z]} P${p.nr}.${s.nr} ${s.text}${wer}${bedingung !== '' ? ` (${bedingung})` : ''}${(s.stand ?? '') !== '' && z !== 'erledigt' ? ` – Stand: ${s.stand}` : ''}`
+    return { nr: s.nr, zustand: z, text: `${SCHRITT_ZEICHEN[z]} P${p.nr}.${s.nr} ${s.text}${wer}${bedingung !== '' ? ` (${bedingung})` : ''}${(s.stand ?? '') !== '' && z !== 'erledigt' ? ` – Stand: ${s.stand}` : ''}` }
   })
-  return [...kopf.filter(t => t !== ''), ...zeilen].join('\n')
+}
+
+/** /offen plan 7: alle Schritte mit Zustand, Beleg, Bearbeiter und Stand. */
+export function planDetailText(p: Plan, k: PlanKontext): string {
+  const kopf = [`P${p.nr} ${p.titel} · ${p.zustand} · ${fertigZahl(p)}/${p.schritte.length}`, p.ziel !== '' ? `Ziel: ${p.ziel}` : '', p.bezug !== '' ? `Bezug: ${p.bezug}` : '', p.details !== '' ? `Details: ${p.details}` : '', p.grund !== undefined && p.grund !== '' ? `Grund: ${p.grund}` : '']
+  return [...kopf.filter(t => t !== ''), ...planSchrittZeilen(p, k).map(s => s.text)].join('\n')
 }
 
 /** /offen plan: alle Pläne im Ordner, eine Zeile je Plan. */
