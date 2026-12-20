@@ -7,8 +7,8 @@ import {
   PLAN_LOG_FORMAT, abgleichVermerken, blockAnwenden, commitAnwenden, datum, hatAktivenPlan, hoechstePlanImIndex, markeAnwenden, markenCommits,
   nummerieren, offene, planBloeckeLesen, planCommitTreffer, planDateiName, planEinspielung, planLesen, planMarkenLesen, planNrAusName,
   planRuhePunkt, planText, planVerlaufEintrag, punktFrei, ruheFaellig, sitzungUebertragen, verlaufKopf, verwaistErkennen, wartendeAufGeschlossene,
-  planAbgleichKandidaten, befehlEntfernen, indexAusVerlauf, planAnzeigeZeile, planDetailText, planIndexZeile, planListeText, planWeiterBitte,
-  planZustandHand, schrittHand, planKurzFassung, planStatusText, naechsterSchritt, wirksam,
+  planAbgleichKandidaten, befehlEntfernen, indexAusVerlauf, planAnzeigeZeile, planDetailText, planIndexZeile, planListeText, planWeiterBitte, planWeiterMoeglich,
+  planZustandHand, schrittHand, planKurzFassung, planStatusText,
 } from './logik'
 import type { Kommando, Plan, PlanAbgleichErgebnis, PlanAbgleichKandidat, PlanKontext, PlanKurzFassung } from './logik'
 import { z } from './zustand'
@@ -360,7 +360,7 @@ export async function planBefehl($: EngineInterface, k: Kommando): Promise<strin
     const kx = await planKontextBauen($)
     if (k.art === 'plan-zeigen') return planDetailText(d.plan, kx)
     if (d.plan.zustand !== 'aktiv') return `P${nr} ist ${d.plan.zustand} – erst /offen plan ${nr} aktiv.`
-    if (!naechsterOderVerwaist(d.plan, kx)) return `P${nr} hat keinen freien Schritt (alle zu, in Arbeit bei anderen, wartend oder erst später dran).`
+    if (!planWeiterMoeglich(d.plan, kx)) return `P${nr} hat keinen freien Schritt (alle zu, in Arbeit bei anderen, wartend oder erst später dran).`
     // Wie /offen klären: ein Maschinen-Turn, in dem nur Marken zählen.
     z.eingabeArt = 'maschine'
     const text = planWeiterBitte(d.plan, kx)
@@ -398,14 +398,21 @@ export async function planBefehl($: EngineInterface, k: Kommando): Promise<strin
   return antwort
 }
 
-const naechsterOderVerwaist = (p: Plan, k: PlanKontext): boolean =>
-  naechsterSchritt(p, k.jetzt) !== undefined || p.schritte.some(s => wirksam(s, k) === 'verwaist')
+/** Der Knopf „Weiterarbeiten“ im Widget und im Pane: wie `/offen plan <Nr> weiter` in dieser Sitzung. */
+export async function planWeiterKnopf($: EngineInterface, nr: number) {
+  const jetzt = await $.clock.now()
+  // Die Bitte macht den Turn zum Maschinen-Turn: in einen laufenden darf sie nicht hinein, und ein Doppelklick zählt einmal.
+  if (z.turnLaeuft) return void $.ui.toast('Claude arbeitet noch – danach noch einmal drücken.')
+  if (jetzt - z.planGedrueckt < 5000) return
+  z.planGedrueckt = jetzt
+  $.ui.toast(await planBefehl($, { art: 'plan-weiter', plan: nr }))
+}
 
 /** Die Kurzfassung der Pläne für offen.json (Feld `plaene`) und die Statuszeile; nur aktive und ruhende. */
-export async function plaeneKurz($: EngineInterface): Promise<{ kurz: PlanKurzFassung[]; status: string; zeilen: string[] }> {
+export async function plaeneKurz($: EngineInterface): Promise<{ kurz: PlanKurzFassung[]; status: string; zeilen: string[]; weiter: number[] }> {
   const [dateien, kx] = [await plaeneLesen($), await planKontextBauen($)]
   const laufend = dateien.map(d => d.plan).filter(p => p.zustand === 'aktiv' || p.zustand === 'ruht')
-  return { kurz: laufend.map(p => planKurzFassung(p, kx)), status: planStatusText(laufend), zeilen: laufend.map(p => planAnzeigeZeile(p, kx)) }
+  return { kurz: laufend.map(p => planKurzFassung(p, kx)), status: planStatusText(laufend), zeilen: laufend.map(p => planAnzeigeZeile(p, kx)), weiter: laufend.filter(p => planWeiterMoeglich(p, kx)).map(p => p.nr) }
 }
 
 /** Der Bestand: Index aus den vorhandenen antworten-*.md (Tage und Monate) aufbauen - ohne Haiku, beliebig oft. */

@@ -19,7 +19,7 @@ Mod für Claude Code: führt, was in einer Sitzung noch offen ist – Entscheidu
 ## In der Claude-App (ab 0.21.0)
 
 - **Erkennung.** Die App startet Sitzungen über das SDK und meldet `isInteractive: false`. Der Mod erkennt sie an `CLAUDE_CODE_ENTRYPOINT=claude-desktop` oder an einer angehängten Oberfläche (`session.attach`) und läuft dort wie im Terminal, samt Haiku. Getipptes kommt dort mit Herkunft `sdk`; Ereignisse der App (`<ci-monitor-event>`, `<side-sessions-event>`) zählen als Maschine.
-- **Widget.** `/offen widget` oder das minimierte Pane: Zahl der offenen Punkte, der dringendste, bis zu zwei Planbalken. Antworten geht nur im großen Pane. In der Desktop-App öffnet es sich von selbst, sobald etwas offen ist – einmal je Sitzung, geschlossen bleibt es zu (Option `widgetVonSelbst`).
+- **Widget.** `/offen widget` oder das minimierte Pane: Zahl der offenen Punkte, der dringendste, bis zu zwei Planbalken, je mit „Weiterarbeiten“ (wie `/offen plan 7 weiter` in dieser Sitzung; nur wenn ein Schritt frei, verwaist oder hier begonnen ist). Im großen Pane steht der Knopf auch; Antworten geht nur dort. In der Desktop-App öffnet es sich von selbst, sobald etwas offen ist – einmal je Sitzung, geschlossen bleibt es zu (Option `widgetVonSelbst`).
 - **Rechtsklick.** Auf markiertem Text im Gespräch: „Als offenen Punkt“ und „Als Gedanke“.
 - **Mitteilungen** (Option `mitteilungen`). Ein neuer blockierter Punkt meldet sich nach einer Minute, wenn du bis dahin nicht zurück bist (unter Windows: wenn er dann noch offen ist und du in der Sitzung nichts getippt hast); ein zurückgelegter am Tag um 8 Uhr (höchstens sieben Tage voraus, weiter entfernte plant die nächste Sitzung ein). Erledigtes nimmt seine Mitteilung zurück. Unter Windows zeigt der Mod sie selbst über Windows PowerShell (Absender „Windows PowerShell“), weil die App Mitteilungen von Plugins noch nicht freigeschaltet hat; den Termin um 8 Uhr hält Windows, auch ohne laufende Sitzung. Wird die Sitzung innerhalb der Minute archiviert oder beendet, kommt keine.
 - **Keine Doppelfragen.** Eine Frage allein in der letzten Zeile bekommt von der App schon Knöpfe: Claude schreibt dafür keinen Block, und Haiku fasst sie nicht nach. Sie steht damit nicht in `offen.md`.
@@ -43,7 +43,7 @@ Mod für Claude Code: führt, was in einer Sitzung noch offen ist – Entscheidu
 | `/offen übergabe [nur]` · `/offen übergaben` · `/offen übergabe 2` | Übergabe schreiben (ohne `/clear` mit „nur“), Archiv, ältere zeigen |
 | `/offen gedanke <Text>` · `/offen gedanken` · `/offen gedanke 3 senden|interview|punkt|erledigt|weg` · `/offen gedanken prüfen` | Gedanken |
 | `/offen plan` · `/offen plan 7` | Pläne mit Fortschritt; die Schritte eines Plans |
-| `/offen plan 7 weiter` | Claude bitten, den nächsten freien (oder verwaisten) Schritt aufzunehmen |
+| `/offen plan 7 weiter` | Claude bitten, den hier begonnenen Schritt fortzusetzen, sonst den nächsten freien (oder verwaisten) aufzunehmen |
 | `/offen plan 7 ruht\|aktiv\|abbrechen [Grund]` | Zustand eines Plans ändern |
 | `/offen plan 7 schritt 3 erledigt\|offen\|entfällt [Text]` | Korrektur von Hand, ohne Beleg-Pflicht (Beleg „von Hand“), auch an fremden oder verwaisten Schritten |
 | `/offen archiv index` | einmalig und wiederholbar: Index aus vorhandenen `antworten-*.md` aufbauen, ohne Haiku |

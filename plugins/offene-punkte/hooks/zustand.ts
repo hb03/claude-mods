@@ -123,6 +123,8 @@ export const z = {
   planAktiv: false,
   planGitSeit: 0,
   planLaeuft: false,
+  // Wann zuletzt „Weiterarbeiten“ gedrückt wurde (Doppelklick).
+  planGedrueckt: 0,
   planGeprueft: new Map<string, number>(),
   // Sitzungen ohne Menschen schreiben ihr Lebenszeichen ueber diesen Takt.
   lebenTakt: null as Timer | null,

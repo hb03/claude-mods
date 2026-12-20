@@ -25,7 +25,7 @@ import {
   versionPruefen, zaehlerLaden, zeigeStatus,
 } from './dateien'
 import { abgleich, abgleichPlanen, auswerten, ueberblickErneuern } from './haiku'
-import { lebenPlanen, plaeneKurz, planEingang, planEinspielen, planPruefen, planPunkteFrei, planSitzungWechsel } from './plaene'
+import { lebenPlanen, plaeneKurz, planEingang, planEinspielen, planPruefen, planPunkteFrei, planSitzungWechsel, planWeiterKnopf } from './plaene'
 import {
   aufnehmen, clearNachUebergabe, eingangLesen, eingangPlanen, gedankeNotieren, gedankenDatei, gedankeTun, gedankeVermerken, offenKommando, punkteEintragen, punktNotieren, startKontext,
   uebergabeAnkuendigen, uebergabeSchreiben, wiederOeffnen,
@@ -667,10 +667,11 @@ export const register: Register = (on, options) => {
     // Gedanken aus der Datei; der Stand-Zaehler sorgt dafuer, dass das Pane nach einer Aenderung neu zeichnet.
     await read($, gedankenStandA)
     await read($, planStandA)
-    const { zeilen: plaene, kurz } = await plaeneKurz($).catch(() => ({ zeilen: [] as string[], kurz: [] }))
+    const { zeilen: plaene, kurz, weiter: nrn } = await plaeneKurz($).catch(() => ({ zeilen: [] as string[], kurz: [], weiter: [] as number[] }))
+    const weiter = { nrn, tun: (nr: number) => void planWeiterKnopf($, nr) }
     const app = e.surface === 'desktop'
-    if (app && e.props.placement === 'widget') return widget(els, fragbar(punkte, s), ruhend.length, kurz, await read($, abschlussA))
-    const balken = app ? planBalken(els, kurz, true) : []
+    if (app && e.props.placement === 'widget') return widget(els, fragbar(punkte, s), ruhend.length, kurz, await read($, abschlussA), weiter)
+    const balken = app ? planBalken(els, kurz, true, weiter) : []
     const gedanken = ((await gedankenDatei($))?.d.gedanken ?? []).filter(x => gedankeZustand(x) !== 'verarbeitet')
 
     const schluss: Abschluss | null = await read($, abschlussA)
@@ -702,7 +703,15 @@ export const register: Register = (on, options) => {
           </Box>
         ))}
         {plaene.length > 0 && <Text key="plaene-kopf" dimColor>— Pläne ({plaene.length}) —</Text>}
-        {balken.length > 0 ? balken : plaene.map((text, i) => <Text key={`plan-${i}`} wrap="wrap">{text}</Text>)}
+        {balken.length > 0 ? balken : plaene.map((text, i) => {
+          const nr = kurz[i]?.nr ?? 0
+          return (
+            <Box key={`plan-${nr}`} flexDirection="row" flexWrap="wrap">
+              <Text wrap="wrap">{text} </Text>
+              {nrn.includes(nr) && <Button key={`weiter-${nr}`} label="Weiterarbeiten" onPress={() => weiter.tun(nr)} />}
+            </Box>
+          )
+        })}
         {gedanken.length > 0 && <Text key="gedanken-kopf" dimColor>— Gedanken ({gedanken.length}) —</Text>}
         {gedanken.map(x => (
           <Box key={`g-${x.nr}`} flexDirection="row" flexWrap="wrap">

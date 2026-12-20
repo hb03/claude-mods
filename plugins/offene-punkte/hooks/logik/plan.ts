@@ -913,9 +913,16 @@ export type PlanKurzFassung = { nr: number; titel: string; zustand: PlanZustand;
 
 const fertigZahl = (p: Plan): number => p.schritte.filter(zu).length
 
+const eigenerSchritt = (p: Plan, k: PlanKontext): Schritt | undefined =>
+  p.schritte.find(s => s.zustand === 'inArbeit' && s.sitzung === k.sitzung)
+
+/** Gibt es in dieser Sitzung etwas weiterzuführen: einen eigenen begonnenen, freien oder verwaisten Schritt? */
+export const planWeiterMoeglich = (p: Plan, k: PlanKontext): boolean =>
+  p.zustand === 'aktiv' && (eigenerSchritt(p, k) !== undefined || naechsterSchritt(p, k.jetzt) !== undefined || p.schritte.some(s => wirksam(s, k) === 'verwaist'))
+
 /** Der Schritt, der „dran“ ist: eigener in Arbeit, sonst verwaister, sonst der nächste freie, sonst einer bei anderen, sonst der nächste mit Uhrzeit. */
 function dranSchritt(p: Plan, k: PlanKontext): { s: Schritt; wer: string } | undefined {
-  const eigen = p.schritte.find(s => s.zustand === 'inArbeit' && s.sitzung === k.sitzung)
+  const eigen = eigenerSchritt(p, k)
   if (eigen !== undefined) return { s: eigen, wer: 'du' }
   const verwaist = p.schritte.find(s => wirksam(s, k) === 'verwaist')
   if (verwaist !== undefined) return { s: verwaist, wer: 'verwaist' }
@@ -971,6 +978,11 @@ export function planListeText(plaene: readonly Plan[], k: PlanKontext): string {
 
 /** „/offen plan 7 weiter“: die Bitte an Claude (eine Maschinen-Eingabe wie die Klärung - nur Marken zählen). */
 export function planWeiterBitte(p: Plan, k: PlanKontext): string {
+  const eigen = eigenerSchritt(p, k)
+  if (eigen !== undefined) {
+    const stand = (eigen.stand ?? '') !== '' ? ` Letzter Stand: ${eigen.stand}.` : ''
+    return `Automatische Klärung der Planschritte: Der Nutzer bittet, P${p.nr} „${p.titel}“ weiterzuführen. Setze den Schritt P${p.nr}.${eigen.nr} „${planKurz(eigen.text, 60)}“ fort, den du schon begonnen hast, und arbeite ihn ab.${stand}`
+  }
   const n = naechsterSchritt(p, k.jetzt)
   const verwaist = p.schritte.filter(s => wirksam(s, k) === 'verwaist')
   const was = n !== undefined ? `den nächsten freien Schritt P${p.nr}.${n.nr} „${planKurz(n.text, 60)}“` : `den verwaisten Schritt P${p.nr}.${verwaist[0]?.nr ?? '?'}`

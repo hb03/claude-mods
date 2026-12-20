@@ -144,6 +144,11 @@ describe('Anzeige', () => {
     expect(t).toContain('P7')
     const frei = planLesen(DATEI.replace('2 [>] Stufe 1 prüfen | b2b2b2b2 seit 08.12.2026 10:12 | stand: 9 von 12 Tests grün', '2 [x] Stufe 1 prüfen | 5af7981 | 08.12.'))!
     expect(planWeiterBitte(frei, k())).toContain('schritt begonnen: P7.3')
+    // Der eigene begonnene Schritt geht vor und wird nicht neu begonnen.
+    const eigen = planWeiterBitte(plan(), k({ sitzung: 'b2b2b2b2' }))
+    expect(eigen).toContain('Setze den Schritt P7.2')
+    expect(eigen).toContain('9 von 12 Tests grün')
+    expect(eigen).not.toContain('schritt begonnen')
   })
 })
 

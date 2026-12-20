@@ -15,10 +15,10 @@ const punkt = (id: string, extra: Partial<Punkt> = {}): Punkt => ({
   status: 'offen', zurueckgestellt: 0, ohneBezug: 0, erstellt: 1, sitzung: 'A', ...extra,
 })
 
-type Welt = { dateien: Map<string, string>; gemeldet: { text: string; title?: string; key?: string; at?: number; delayMs?: number; untilBack?: boolean }[]; zurueck: string[]; toasts: string[]; haiku: number; offen: unknown[]; flaechen: string[] }
+type Welt = { dateien: Map<string, string>; gemeldet: { text: string; title?: string; key?: string; at?: number; delayMs?: number; untilBack?: boolean }[]; zurueck: string[]; toasts: string[]; haiku: number; offen: unknown[]; flaechen: string[]; prompts: string[] }
 
 function welt(on: On, einstieg: string | undefined, dateien = new Map<string, string>(), os?: string): Welt {
-  const w: Welt = { dateien, gemeldet: [], zurueck: [], toasts: [], haiku: 0, offen: [], flaechen: [] }
+  const w: Welt = { dateien, gemeldet: [], zurueck: [], toasts: [], haiku: 0, offen: [], flaechen: [], prompts: [] }
   on('ui.status', () => ({ value: undefined }) as never)
   on('ui.log', () => ({ value: undefined }) as never)
   on('ui.toast', (_, e) => { w.toasts.push(String(e.text)); return { value: undefined } as never })
@@ -35,7 +35,7 @@ function welt(on: On, einstieg: string | undefined, dateien = new Map<string, st
   on('session.id', () => ({ value: 'A' }) as never)
   on('session.messages', () => ({ value: [] }) as never)
   on('prompt.context', (_, e) => ({ blocks: e.blocks }) as never)
-  on('prompt.submit', (_, e) => ({ text: e.text, context: e.context }) as never)
+  on('prompt.submit', (_, e) => { w.prompts.push(e.text); return { text: e.text, context: e.context } as never })
   on('env.get', (_, e) => ({ value: e.name === 'CLAUDE_CODE_ENTRYPOINT' ? einstieg : e.name === 'OS' ? os : undefined }) as never)
   on('fs.stat', (_, e) => {
     if (pfad(e.path) === '/projekt/.git') return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false } } as never
@@ -298,6 +298,42 @@ describe('Pane und Widget in der App', () => {
     expect(await ui.find({ type: 'Text', text: /Logo/ })).toBeUndefined()
     expect(await ui.find({ type: 'Button' })).toBeUndefined()
     await ui.unmount()
+  })
+
+  test('Plan: „Weiterarbeiten“ im Widget und im Pane bittet Claude in dieser Sitzung, ein Doppelklick zählt einmal', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const dateien = ablage(punkt('Logo', { nr: 1 }))
+    dateien.set('/projekt/offene-punkte/plaene/P7-umbau.md', PLAN)
+    const w = welt(on, 'claude-desktop', dateien)
+    await start($)
+    await uhr.settle()
+    for (const [i, platz] of ['widget', 'dock'].entries()) {
+      const ui = await $.ui.mount(pane('desktop', platz))
+      await ui.press({ key: 'weiter-7' })
+      await ui.press({ key: 'weiter-7' })
+      await uhr.settle()
+      expect(w.prompts.length).toBe(i + 1)
+      expect(w.prompts[i]).toContain('schritt begonnen: P7.2')
+      await ui.unmount()
+      await uhr.advance(6000)
+    }
+    expect(w.toasts.at(-1)).toContain('P7 weiterzuführen')
+  })
+
+  test('Plan: kein „Weiterarbeiten“, wenn er ruht oder nichts frei ist', async ($, on) => {
+    const uhr = mock.clock(on, { now: JETZT })
+    const dateien = ablage(punkt('Logo', { nr: 1 }))
+    dateien.set('/projekt/offene-punkte/plaene/P7-umbau.md', PLAN.replace('| aktiv', '| ruht'))
+    dateien.set('/projekt/offene-punkte/plaene/P8-wartet.md', '# P8 Wartet | aktiv\nziel: x\n\n1 [!] Erster | wartet #1\n')
+    welt(on, 'claude-desktop', dateien)
+    await start($)
+    await uhr.settle()
+    for (const platz of ['widget', 'dock']) {
+      const ui = await $.ui.mount(pane('desktop', platz))
+      expect(await ui.find({ type: 'Text', text: /P8 Wartet/ })).toBeDefined()
+      expect(await ui.find({ type: 'Button', text: 'Weiterarbeiten' })).toBeUndefined()
+      await ui.unmount()
+    }
   })
 
   test('öffnet sich beim Start von selbst, wenn etwas offen ist', async ($, on) => {
