@@ -139,7 +139,7 @@ describe('Anzeige', () => {
 
   test('weiter: die Bitte nennt den nächsten freien Schritt und ist eine Klärungs-Bitte (nur Marken zählen)', () => {
     const t = planWeiterBitte(plan(), k())
-    expect(naechsterSchritt(plan())).toBeUndefined()
+    expect(naechsterSchritt(plan(), T)).toBeUndefined()
     expect(t).toContain('Automatische Klärung der Planschritte')
     expect(t).toContain('P7')
     const frei = planLesen(DATEI.replace('2 [>] Stufe 1 prüfen | b2b2b2b2 seit 08.12.2026 10:12 | stand: 9 von 12 Tests grün', '2 [x] Stufe 1 prüfen | 5af7981 | 08.12.'))!

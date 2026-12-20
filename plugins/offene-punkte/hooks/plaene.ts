@@ -360,7 +360,7 @@ export async function planBefehl($: EngineInterface, k: Kommando): Promise<strin
     const kx = await planKontextBauen($)
     if (k.art === 'plan-zeigen') return planDetailText(d.plan, kx)
     if (d.plan.zustand !== 'aktiv') return `P${nr} ist ${d.plan.zustand} – erst /offen plan ${nr} aktiv.`
-    if (!naechsterOderVerwaist(d.plan, kx)) return `P${nr} hat keinen freien Schritt (alle zu, in Arbeit bei anderen oder wartend).`
+    if (!naechsterOderVerwaist(d.plan, kx)) return `P${nr} hat keinen freien Schritt (alle zu, in Arbeit bei anderen, wartend oder erst später dran).`
     // Wie /offen klären: ein Maschinen-Turn, in dem nur Marken zählen.
     z.eingabeArt = 'maschine'
     const text = planWeiterBitte(d.plan, kx)
@@ -399,7 +399,7 @@ export async function planBefehl($: EngineInterface, k: Kommando): Promise<strin
 }
 
 const naechsterOderVerwaist = (p: Plan, k: PlanKontext): boolean =>
-  naechsterSchritt(p) !== undefined || p.schritte.some(s => wirksam(s, k) === 'verwaist')
+  naechsterSchritt(p, k.jetzt) !== undefined || p.schritte.some(s => wirksam(s, k) === 'verwaist')
 
 /** Die Kurzfassung der Pläne für offen.json (Feld `plaene`) und die Statuszeile; nur aktive und ruhende. */
 export async function plaeneKurz($: EngineInterface): Promise<{ kurz: PlanKurzFassung[]; status: string; zeilen: string[] }> {

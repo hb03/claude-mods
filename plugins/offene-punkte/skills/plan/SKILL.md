@@ -25,10 +25,12 @@ details: plan-lernender-kern.md
 2. Stufe 1 prüfen | nach 1
 3. Ausrollen mumu1 | nach 2
 4. Vorspielen einbauen | wartet #899
+5. Ergebnis auswerten | ab 20.12. 18:00
 ```
 ````
 
-- Kopf `# Titel` legt neu an, `# P7 Titel` ändert P7. Zeilen `ziel:`, `bezug:`, `details:` sind optional, dann je Schritt `N. Text`, dazu `| nach 1,2` (erst wenn die Vorgänger zu sind) und `| wartet #Nr` (erst wenn der Punkt geschlossen ist).
+- Kopf `# Titel` legt neu an, `# P7 Titel` ändert P7. Zeilen `ziel:`, `bezug:`, `details:` sind optional, dann je Schritt `N. Text`, dazu `| nach 1,2` (erst wenn die Vorgänger zu sind) `| wartet #Nr` (erst wenn der Punkt geschlossen ist) und `| ab 20.12. 18:00` (erst ab dieser Ortszeit; auch `ab 20.12.` = 0 Uhr oder `ab 18:00` = heute). Die Angaben lassen sich verbinden.
+- `ab` startet nichts: Ist die Zeit da, nimmt die nächste Sitzung den Schritt mit der nächsten Nachricht des Nutzers auf. Soll er ohne Nutzer anlaufen, zusätzlich eine geplante Aufgabe anlegen.
 - Ein Änderungsblock ersetzt nur offene Schritte oder hängt neue an; Erledigtes bleibt.
 - Der Mod vergibt die Nummer und antwortet mit einer Zeile „Plan: …“.
 
@@ -47,6 +49,7 @@ schritt stand: P7.2 – 9 von 12 Tests grün
 schritt erledigt: P7.2 – Commit 5af7980
 schritt erledigt: P7.2 – geprüft: mumu1 spielt Level 10
 schritt blockiert: P7.4 – #899
+schritt blockiert: P7.5 – ab 20.12. 18:00
 schritt entfällt: P7.4 – Grund
 plan ruht: P7
 plan abgebrochen: P7 – Grund

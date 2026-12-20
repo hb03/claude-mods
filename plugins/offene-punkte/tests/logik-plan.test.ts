@@ -222,7 +222,7 @@ describe('Zustandsübergänge', () => {
   })
 
   test('blockiert: braucht einen offenen Punkt; der Schritt gibt den Bearbeiter frei', () => {
-    expect(markeAnwenden(plan(), mk('blockiert', 2, 'bald'), k()).antwort).toContain('Punkt-Nummer fehlt')
+    expect(markeAnwenden(plan(), mk('blockiert', 2, 'bald'), k()).antwort).toContain('Punkt-Nummer oder Zeit fehlt')
     expect(markeAnwenden(plan(), mk('blockiert', 2, '#5'), k({ offenePunkte: new Set([1]) })).antwort).toContain('#5 ist kein offener Punkt')
     const r = markeAnwenden(plan(), mk('blockiert', 2, '#5'), k({ offenePunkte: new Set([5]) }))
     expect(r.plan.schritte[1]).toMatchObject({ zustand: 'blockiert', wartet: 5 })
@@ -233,7 +233,7 @@ describe('Zustandsübergänge', () => {
     expect(markeAnwenden(plan(), mk('entfaellt', 3), k()).ok).toBe(false)
     const r = markeAnwenden(plan(), mk('entfaellt', 2, 'unnötig'), k())
     expect(r.plan.schritte[1]).toMatchObject({ zustand: 'entfaellt', grund: 'unnötig' })
-    expect(frei(r.plan, r.plan.schritte[2]!)).toBe(true)
+    expect(frei(r.plan, r.plan.schritte[2]!, T)).toBe(true)
   })
 
   test('Plan schließt sich, wenn alle Schritte erledigt oder entfallen sind; danach alles abgelehnt', () => {
