@@ -10,10 +10,10 @@
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
-import type { Punkt, Warnung } from '../types'
+import type { Abschluss, Punkt, Warnung } from '../types'
 import {
   BUDGET_GRENZE, HINWEIS_APP, HINWEIS_BLOCK, PLAN_HINWEIS, UEBERBLICK_NACH, ZUSAMMENFASSUNG, abschliessen, altern, antwortIn, ausstehende, autoErledigt, beiClaudeFertig,
-  blockLesen, eingetippteAntworten, fragbar, fremd, gedankeKurz, gedankenMarken, gedankeZustand, hatPlanEingang, insInterview, interviewNummer, istAppEreignis, istMaschinenEingabe,
+  blockLesen, eingetippteAntworten, fragbar, fremd, gedankeKurz, gedankenMarken, gedankeZustand, hatPlanEingang, insInterview, interviewNummer, istAbschlussBitte, istAppEreignis, istMaschinenEingabe,
   istVeraltet, kontextZeile, kurzNummern, listeFuerClaude, markenHinweis, markenOhneTreffer, mitCompact, nachfassen, nummerieren, offene, ohneSchlussfrage,
   perMarkeSchliessen, ruheVermerk, ruht, sammelText, schlussMarken, uebernehmen, vermerk, zuletztFertig, zuruecknehmen, zuZeigen,
 } from './logik'
@@ -28,11 +28,12 @@ import { abgleich, abgleichPlanen, auswerten, ueberblickErneuern } from './haiku
 import { lebenPlanen, plaeneKurz, planEingang, planEinspielen, planPruefen, planPunkteFrei, planSitzungWechsel } from './plaene'
 import {
   aufnehmen, eingangLesen, eingangPlanen, gedankeNotieren, gedankenDatei, gedankeTun, gedankeVermerken, offenKommando, punkteEintragen, punktNotieren, startKontext,
-  uebergabeAnkuendigen, wiederOeffnen,
+  uebergabeAnkuendigen, uebergabeSchreiben, wiederOeffnen,
 } from './kommandos'
+import { abschlussPruefen } from './abschluss'
 import { appErkennen, mitteilen, nutzerIstDa, widgetZeigen } from './app'
 import { planBalken, widget } from './desktop'
-import { kopf, kurzbefehle, optionenText, wahl } from './oberflaeche'
+import { abschlussKarte, kopf, kurzbefehle, optionenText, wahl } from './oberflaeche'
 import { nutzung } from './dateien'
 
 // Die Zustandsreferenzen stehen in jeder Datei, die sie liest oder schreibt: der Lader der Engine
@@ -47,6 +48,7 @@ const warnungenAusA = atom({ plugin: 'offene-punkte', key: 'warnungenAus' } as c
 const abschickenA = atom({ plugin: 'offene-punkte', key: 'abschicken' } as const, { sekunden: 0, inEingabe: false })
 const gedankenStandA = atom({ plugin: 'offene-punkte', key: 'gedankenStand' } as const, 0)
 const planStandA = atom({ plugin: 'offene-punkte', key: 'planStand' } as const, 0)
+const abschlussA = atom({ plugin: 'offene-punkte', key: 'abschluss' } as const, null)
 const warnungenA = atom({ plugin: 'kontext-anzeige', key: 'warnungen' } as const, [] as Warnung[])
 
 /** Alles, was nur mit einem Menschen davor laeuft: Uebergabe ankuendigen, Abgleich, Eingang, Takte. */
@@ -85,6 +87,7 @@ export const register: Register = (on, options) => {
   z.interaktiv = true
   z.eingabeArt = 'mensch'
   z.turnLaeuft = false
+  z.abschluss = false
   z.abgleichLaeuft = false
   z.abgleichTakt = null
   z.ueberblickLaeuft = false
@@ -118,13 +121,17 @@ export const register: Register = (on, options) => {
     z.turnLaeuft = false
     await $.command.register({
       name: 'offen',
-      description: 'Zeigt, was noch offen ist; /offen 2 erledigt|weg|später [sitzung|morgen|drei|woche], /offen 2 a wählt eine Antwort, /offen 2 <Text> antwortet frei, /offen alle weg|erledigt [Grund], /offen klären [alle], /offen übergabe [nur] schreibt eine Übergabe für die nächste Sitzung und leert dann den Verlauf, /offen übergaben, /offen neu <Text>, /offen gedanke <Text> notiert einen Einfall (gedanken.md), /offen gedanke 3 senden|interview|punkt, /offen kosten [Tage] zeigt, was der Mod gekostet hat, /offen widget (kleine Karte in der Claude-App), /offen leeren',
+      description: 'Zeigt, was noch offen ist; /offen 2 erledigt|weg|später [sitzung|morgen|drei|woche], /offen 2 a wählt eine Antwort, /offen 2 <Text> antwortet frei, /offen alle weg|erledigt [Grund], /offen klären [alle], /offen übergabe [nur] schreibt eine Übergabe für die nächste Sitzung und leert dann den Verlauf, /offen übergaben, /offen abschluss bereitet das Ende der Sitzung vor, /offen neu <Text>, /offen gedanke <Text> notiert einen Einfall (gedanken.md), /offen gedanke 3 senden|interview|punkt, /offen kosten [Tage] zeigt, was der Mod gekostet hat, /offen widget (kleine Karte in der Claude-App), /offen leeren',
     })
     await $.command.register({ name: 'erledigt', description: 'Kurzform: /erledigt 2 (oder 2 3) schließt offene Punkte wie /offen 2 erledigt' })
     await $.command.register({ name: 'weg', description: 'Kurzform: /weg 2 (oder 2 3) verwirft offene Punkte wie /offen 2 weg' })
     await $.command.register({
       name: 'zusammenfassung',
       description: 'Fasst die ganze Sitzung zusammen: Ziel, Erledigtes, was du noch tun musst (mit Befehlen), offene Entscheidungen',
+    })
+    await $.command.register({
+      name: 'abschluss',
+      description: 'Bereitet das Ende der Sitzung vor: gleicht Pläne und offene Punkte ab, räumt Hintergrundagenten und -befehle auf, schreibt die Übergabe und sagt, ob du beenden kannst',
     })
     await update($, prueftA, () => false)
     z.sitzung = await $.session.id().catch(() => '')
@@ -176,6 +183,8 @@ export const register: Register = (on, options) => {
     z.turnLaeuft = true
     z.turnStart = await $.clock.now()
     z.turnText = e.text
+    // Es geht weiter: „kann beendet werden“ gilt nicht mehr.
+    if (!istAbschlussBitte(e.text)) $.clock.after(0, () => void update($, abschlussA, () => null).catch(() => undefined))
     return next(e)
   })
 
@@ -205,6 +214,8 @@ export const register: Register = (on, options) => {
       // Rückmeldungen zur alten Unterhaltung („Dein Block hat angelegt: #79“) gehören nicht in die neue.
       z.hinweiseFuerClaude = []
       z.eingabeArt = 'mensch'
+      z.abschluss = false
+      $.clock.after(0, () => void update($, abschlussA, () => null))
       z.zeitgeber?.cancel()
       z.zeitgeber = null
       z.vorschlag = ''
@@ -370,6 +381,8 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     const r = await next(e)
     if (e.agentId === undefined) z.turnLaeuft = false
+    // Nur die Antwort auf die Abschlussbitte selbst, nicht ein Turn, der sich davorgeschoben hat.
+    const abschluss = z.abschluss && e.agentId === undefined && (z.turnText === '' || istAbschlussBitte(z.turnText))
     const marken = e.agentId === undefined && e.reason === 'answer' ? schlussMarken(e.answer) : []
     if (marken.length > 0) {
       void nutzung($, 'marke', marken.some(m => m.ueberholt) ? 'ueberholt' : 'erledigt').catch(() => undefined)
@@ -400,6 +413,13 @@ export const register: Register = (on, options) => {
           if (hatPlanEingang(antwort)) await planEingang($, antwort)
           await planPruefen($, 'turn')
         })().catch(fehler => $.ui.log(`offene-punkte: Pläne (${String(fehler)})`))
+          // /offen abschluss: erst wenn die Schritte stehen, das Urteil.
+          .then(() => (abschluss ? abschlussPruefen($, antwort, () => uebergabeSchreiben($, false)) : undefined))
+          .catch(fehler => $.ui.log(`offene-punkte: Abschluss (${String(fehler)})`))
+      })
+    } else if (abschluss) {
+      $.clock.after(0, () => {
+        void abschlussPruefen($, null, () => uebergabeSchreiben($, false)).catch(fehler => $.ui.log(`offene-punkte: Abschluss (${String(fehler)})`))
       })
     }
     // „gedanke erledigt: G3 – Commit abc1234“: der Vermerk in gedanken.md.
@@ -527,6 +547,9 @@ export const register: Register = (on, options) => {
     }
   })
 
+  // Kurzform: /abschluss wie /offen abschluss.
+  on('command.run', { command: 'abschluss' }, async $ => ({ text: (await offenKommando($, 'abschluss')) ?? '' }))
+
   // Kurzformen: /erledigt 2 3 und /weg 2 - je Nummer wie /offen <Nr> erledigt|weg.
   for (const tun of ['erledigt', 'weg'] as const) {
     on('command.run', { command: tun }, async ($, e) => {
@@ -563,18 +586,20 @@ export const register: Register = (on, options) => {
     const liste = fragen ? fragbar(alle, s) : []
     const punkt = liste[0]
     const ab = await read($, abschickenA)
-    if (punkt === undefined && zeigen.length === 0 && ab.sekunden === 0) return next(e)
+    const schluss: Abschluss | null = await read($, abschlussA)
+    if (punkt === undefined && zeigen.length === 0 && ab.sekunden === 0 && schluss === null) return next(e)
 
     const els = $.ui.resolve(e)
     const { Box, Button, Markdown, Text } = els
-    const warnZeilen = zeigen.map(w => (
+    const schlussZu = () => void update($, abschlussA, () => null)
+    const warnZeilen = [...(schluss !== null ? [abschlussKarte(els, schluss, schlussZu)] : []), ...zeigen.map(w => (
       <Box key={`warn-${w.schluessel}`} flexDirection="row" flexWrap="wrap">
         <Text color="red" wrap="wrap">⚠ {w.text} </Text>
         {mitCompact(w) && <Button key={`compact-${w.schluessel}`} label="/compact" onPress={() => void eintragen($, '/compact ')} />}
         <Text> </Text>
         <Button key={`aus-${w.schluessel}`} label="Ausblenden" onPress={() => void update($, warnungenAusA, l => [...l, w.schluessel])} />
       </Box>
-    ))
+    ))]
     if (punkt === undefined && ab.sekunden > 0) {
       const n = gesammelt(alle).length + ausstehende(alle, 'eingabe').length
       return (
@@ -644,12 +669,15 @@ export const register: Register = (on, options) => {
     await read($, planStandA)
     const { zeilen: plaene, kurz } = await plaeneKurz($).catch(() => ({ zeilen: [] as string[], kurz: [] }))
     const app = e.surface === 'desktop'
-    if (app && e.props.placement === 'widget') return widget(els, fragbar(punkte, s), ruhend.length, kurz)
+    if (app && e.props.placement === 'widget') return widget(els, fragbar(punkte, s), ruhend.length, kurz, await read($, abschlussA))
     const balken = app ? planBalken(els, kurz, true) : []
     const gedanken = ((await gedankenDatei($))?.d.gedanken ?? []).filter(x => gedankeZustand(x) !== 'verarbeitet')
 
+    const schluss: Abschluss | null = await read($, abschlussA)
+
     return (
       <Box flexDirection="column" {...(app ? { gap: 1 } : {})}>
+        {schluss !== null && abschlussKarte(els, schluss)}
         {ueberblick !== '' && (
           <Box key="ueberblick" flexDirection="column" marginBottom={1}>
             <Text bold>Überblick</Text>

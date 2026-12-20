@@ -5,6 +5,7 @@
 <p align="center">
   <a href="#in-einer-minute-startklar"><b>Installieren</b></a> ·
   <a href="#so-nutzt-du-es"><b>Nutzen</b></a> ·
+  <a href="#pläne-für-größere-vorhaben"><b>Pläne</b></a> ·
   <a href="#weitere-plugins"><b>Weitere Plugins</b></a> ·
   <a href="#häufige-fragen"><b>Häufige Fragen</b></a>
 </p>
@@ -46,7 +47,7 @@ Sind mehrere Fragen offen, beantworte sie einfach hintereinander. Das Plugin sam
 | **Am Anfang** | Schreib deine erste Nachricht wie gewohnt. | Offenes aus der letzten Sitzung ist wieder da. |
 | **Zwischendurch** | Beantworte, was über der Eingabe steht. Anderes legst du auf später. | Claude muss nicht auf dich warten, und du vergisst nichts. |
 | **Wenn dir etwas einfällt** | `/offen neu Impressum prüfen` | Der Gedanke ist notiert, ohne Claude zu unterbrechen. |
-| **Am Ende** | `/offen übergabe` | Claude schreibt auf, was die nächste Sitzung wissen muss, und leert den Verlauf. Du startest frisch weiter. |
+| **Am Ende** | `/abschluss` | Claude hakt Erledigtes ab, räumt im Hintergrund auf und schreibt eine Übergabe. Danach siehst du, ob alles gesichert ist und du die Sitzung beenden kannst. |
 
 ### Vier Befehle reichen
 
@@ -55,7 +56,7 @@ Sind mehrere Fragen offen, beantworte sie einfach hintereinander. Das Plugin sam
 | `/offen` | zeigt alles, was offen ist |
 | `/offen neu <Text>` | legt einen eigenen Punkt an |
 | `/erledigt 2` | hakt Punkt 2 ab |
-| `/offen übergabe` | schließt die Sitzung sauber ab |
+| `/abschluss` | bereitet das Ende der Sitzung vor und sagt dir, ob alles gesichert ist |
 
 Die Nummer steht jeweils beim Punkt.
 
@@ -70,12 +71,84 @@ Die Nummer steht jeweils beim Punkt.
 | einen Punkt auf morgen legen | `/offen 2 später morgen` |
 | eine Idee für irgendwann festhalten | `/offen gedanke Dunkles Design anbieten` |
 | den Faden wiederfinden | `/zusammenfassung` |
-| ein großes Vorhaben verfolgen | Bitte Claude um einen Plan mit Schritten, `/offen plan` zeigt den Fortschritt. |
+| gleich frisch weiterarbeiten | `/offen übergabe` schreibt die Übergabe und leert den Verlauf. |
+| ein großes Vorhaben verfolgen | Bitte Claude um einen [Plan mit Schritten](#pläne-für-größere-vorhaben). |
 | in der Desktop-App alles im Blick haben | `/offen widget` öffnet eine kleine Karte. |
 
 </details>
 
 Alle Befehle, Optionen und technischen Einzelheiten stehen in der [Dokumentation von offene-punkte](plugins/offene-punkte/README.md).
+
+## Pläne für größere Vorhaben
+
+Ein Punkt ist eine Frage an dich. **Ein Plan ist Arbeit für Claude, die mehrere Schritte oder Sitzungen braucht**, zum Beispiel ein Umbau. Claude arbeitet ihn Schritt für Schritt ab, und in der nächsten Sitzung geht es dort weiter, wo du aufgehört hast.
+
+### So läuft es
+
+1. **Anlegen:** Schreib zum Beispiel „Leg einen Plan mit Schritten an: Shop auf die neue Kasse umstellen“. Claude teilt die Arbeit auf, der Plan bekommt eine Nummer wie `P7`.
+2. **Abarbeiten:** Claude meldet, woran es arbeitet, und hakt Fertiges ab. Dafür muss es einen Beleg nennen: einen Commit oder was es geprüft hat.
+3. **Weitermachen:** Neue Sitzungen kennen den Stand des Plans. Soll Claude gleich den nächsten Schritt nehmen, gib `/offen plan 7 weiter` ein.
+4. **Fertig:** Sind alle Schritte abgehakt, schließt sich der Plan und wandert ins Archiv.
+
+`/offen plan 7` zeigt dir jederzeit, wo es steht:
+
+```text
+P7 Neue Kasse · aktiv · 1/5
+Ziel: Bestellungen laufen über die neue Kasse
+✓ P7.1 Datenbank erweitern (Commit 5af7980, 08.12.)
+▶ P7.2 Formular umbauen (du seit 14:10) – Stand: Validierung fehlt noch
+⏸ P7.3 Zahlungsanbieter anbinden (wartet auf #12)
+○ P7.4 Alles testen (nach 2, 3)
+○ P7.5 Umschalten (nach 4, ab 20.12.2026 18:00)
+```
+
+| Zeichen | Bedeutung |
+|---|---|
+| ○ | offen; dahinter steht, worauf der Schritt noch folgt oder ab wann er dran ist |
+| ▶ | in Arbeit; „du“ meint diese Sitzung |
+| ✓ | erledigt, mit Beleg |
+| ⏸ | wartet auf deine Antwort zu einem offenen Punkt, hier #12 |
+| ✗ | entfällt |
+| ? | angefangen, aber die Sitzung von damals läuft nicht mehr; eine andere kann übernehmen |
+
+Beantwortest du Punkt #12, ist Schritt 3 von selbst frei. Ein Schritt mit Uhrzeit startet nicht allein: Ist die Zeit da, nimmt Claude ihn mit deiner nächsten Nachricht auf.
+
+### Pläne steuern
+
+Möchtest du Schritte ändern oder ergänzen, sag es Claude einfach. Den Rest erledigst du direkt:
+
+| Du willst … | Eingabe |
+|---|---|
+| alle Pläne sehen | `/offen plan` |
+| einen Plan mit seinen Schritten sehen | `/offen plan 7` |
+| den nächsten Schritt angehen lassen | `/offen plan 7 weiter` |
+| einen Schritt selbst abhaken | `/offen plan 7 schritt 3 erledigt` |
+| einen Schritt streichen oder wieder öffnen | `/offen plan 7 schritt 3 entfällt` oder `… offen` |
+| pausieren und später fortsetzen | `/offen plan 7 ruht`, dann `/offen plan 7 aktiv` |
+| ganz aufhören | `/offen plan 7 abbrechen` |
+
+Den Fortschritt siehst du auch in der Statuszeile und in der Desktop-App als Balken.
+
+## Gedanken, Übergabe und Abschluss
+
+**Gedanken** sind Einfälle, die jetzt nicht dran sind. `/offen gedanke Dunkles Design anbieten` legt einen ab, ohne dass Claude darauf reagiert. `/offen gedanken` zeigt alle mit Nummer. Später entscheidest du, was daraus wird:
+
+| Eingabe | Was passiert |
+|---|---|
+| `/offen gedanke 3 senden` | Claude setzt ihn um |
+| `/offen gedanke 3 interview` | Claude klärt die Einzelheiten vorher mit dir |
+| `/offen gedanke 3 punkt` | er wird ein offener Punkt |
+| `/offen gedanke 3 weg` | er ist verworfen |
+
+**Die Übergabe** ist ein Brief an die nächste Sitzung: Ziel, Stand, nächster Schritt, Entscheidungen und was nicht geklappt hat. Die nächste neue Unterhaltung im selben Projekt bekommt ihn automatisch. `/offen übergabe` schreibt ihn und leert danach den Verlauf, mit `/offen übergabe nur` bleibt der Verlauf stehen.
+
+**Der Abschluss** mit `/abschluss` macht mehr: Claude bringt zuerst Pläne und Punkte auf den aktuellen Stand und beendet, was im Hintergrund nicht mehr gebraucht wird. Ist alles so weit, folgt die Übergabe. Danach steht über der Eingabe eines von drei Ergebnissen:
+
+| Farbe | Bedeutung |
+|---|---|
+| Grün | Alles ist gesichert, du kannst die Sitzung beenden. |
+| Gelb | Du kannst beenden, aber Änderungen liegen nur auf deinem Rechner, also nicht committet oder nicht gepusht. |
+| Rot | Noch nicht beenden. Der Grund steht dabei, zum Beispiel ein laufender Agent. |
 
 ## Weitere Plugins
 

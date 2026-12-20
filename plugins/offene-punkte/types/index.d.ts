@@ -106,6 +106,9 @@ export type Ruhe = { bis?: number; sitzung?: string; interview?: true }
  */
 export type Grabstein = { status: 'erledigt' | 'verworfen'; zeit: number; ergebnis?: string }
 
+/** Ergebnis von /offen abschluss: kann die Sitzung beendet werden? hinweis: ja, aber nicht alles ist in git. */
+export type Abschluss = { stand: 'gesichert' | 'hinweis' | 'offen'; titel: string; zeilen: string[] }
+
 /** Eine Warnung, die kontext-anzeige in seinem State führt. */
 export type Warnung = { schluessel: string; stufe: 'info' | 'warn'; text: string }
 
@@ -139,6 +142,8 @@ declare module 'claude-code' {
       /** Die kleine Karte hat sich in dieser Sitzung schon von selbst geöffnet. */
       widgetGezeigt: boolean
       planStand: number
+      /** Ergebnis des letzten /offen abschluss; null, sobald weitergearbeitet wird. */
+      abschluss: Abschluss | null
       /** Geschlossene Punkte je Kennung (auch aus anderen Sitzungen), damit nichts wieder aufgeht. */
       geschlossen: Record<string, Grabstein>
     }

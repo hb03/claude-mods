@@ -78,6 +78,8 @@ export type Kommando =
   | { art: 'kosten'; tage: number }
   /** Übergabe an die nächste Sitzung schreiben (Fork des Hauptmodells), danach /clear - außer mit „nur“. */
   | { art: 'uebergabe'; clear: boolean }
+  /** Sitzung abschließen: Pläne, Punkte und Hintergrund abgleichen, Übergabe schreiben, Urteil zeigen. */
+  | { art: 'abschluss' }
   /** Archiv der Übergaben: alle zeigen, eine ältere lesen (1 = die neueste). */
   | { art: 'uebergaben' }
   | { art: 'uebergabe-zeigen'; nummer: number }
@@ -161,6 +163,7 @@ export function kommando(args: string): Kommando {
   if (a === '') return { art: 'liste' }
   const klaeren = /^(?:(alle)\s+)?kl(?:ä|ae)ren(?:\s+(alle))?$/.exec(a)
   if (klaeren !== null) return { art: 'klaeren', alle: klaeren[1] !== undefined || klaeren[2] !== undefined }
+  if (/^abschlu(?:ss|ß)$|^abschlie(?:ß|ss)en$/.test(a)) return { art: 'abschluss' }
   if (a === 'überblick' || a === 'ueberblick') return { art: 'ueberblick' }
   const kosten = /^kosten(?:\s+(\d+))?$/.exec(a)
   if (kosten !== null) return { art: 'kosten', tage: Number(kosten[1] ?? 0) }
@@ -211,7 +214,7 @@ export function kurzNummern(args: string): number[] | null {
 
 const BEFEHLSWORT = /^(erledigt|fertig|weg|verwerfen|später|spaeter|aktuell)(\s|$)/i
 
-const HILFE = 'Verwendung: /offen · /offen <Nr> erledigt|weg|später|aktuell · /offen <Nr> später sitzung|morgen|drei|woche · /offen <Nr> a|b|c|d (Antwort wählen, bei Mehrfachauswahl auch "a c") · /offen <Nr> <Text> oder /offen <Nr> antwort <Text> (freie Antwort, geht sofort) · /offen alle weg|erledigt [Grund] · /offen klären [alle] · /offen überblick · /offen übergabe [nur] · /offen übergaben · /offen übergabe <Nr> · /offen neu <Text> · /offen gedanke <Text> · /offen gedanken [prüfen] · /offen gedanke <Nr> senden|interview|punkt|erledigt|weg · /offen plan [<Nr> [weiter|ruht|aktiv|abbrechen|schritt <n> erledigt|offen|entfällt]] · /offen archiv index · /offen senden (gesammelte Antworten jetzt) · /offen leeren'
+const HILFE = 'Verwendung: /offen · /offen <Nr> erledigt|weg|später|aktuell · /offen <Nr> später sitzung|morgen|drei|woche · /offen <Nr> a|b|c|d (Antwort wählen, bei Mehrfachauswahl auch "a c") · /offen <Nr> <Text> oder /offen <Nr> antwort <Text> (freie Antwort, geht sofort) · /offen alle weg|erledigt [Grund] · /offen klären [alle] · /offen überblick · /offen abschluss · /offen übergabe [nur] · /offen übergaben · /offen übergabe <Nr> · /offen neu <Text> · /offen gedanke <Text> · /offen gedanken [prüfen] · /offen gedanke <Nr> senden|interview|punkt|erledigt|weg · /offen plan [<Nr> [weiter|ruht|aktiv|abbrechen|schritt <n> erledigt|offen|entfällt]] · /offen archiv index · /offen senden (gesammelte Antworten jetzt) · /offen leeren'
 
 /**
  * Die Bitte, die /offen klären an Claude schickt. Beginnt mit „Automatische Klärung“, damit der

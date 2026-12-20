@@ -79,6 +79,9 @@ export const z = {
   // Kam die letzte Eingabe von einem Menschen (Tastatur, Handy) oder von einer Maschine (Peer-Nachricht,
   // Zeitplan, claude-webs Klaerung per tmux)? Nach Maschinen-Turns wird nicht ausgewertet und nichts altert.
   eingabeArt: 'mensch' as 'mensch' | 'maschine',
+  // /offen abschluss ist unterwegs: nach Claudes Antwort folgen Pruefung, Uebergabe und Urteil.
+  abschluss: false,
+  abschlussSeit: 0,
   // Laeuft gerade ein Turn? Der Abgleich wartet dann auf den naechsten Takt.
   turnLaeuft: false,
   /** Beginn und Text des laufenden Haupt-Turns: wann eine Antwort „bei Claude“ fertig ist. */

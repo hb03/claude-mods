@@ -1,7 +1,7 @@
 // Bausteine fuer Band und Pane
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
-import type { Punkt } from '../types'
+import type { Abschluss, Punkt } from '../types'
 import { KEINE, ZEITEN, z } from './zustand'
 import { auswahl, eigeneAntwort, waehlen } from './antworten'
 
@@ -11,6 +11,21 @@ const eigeneA = atom({ plugin: 'offene-punkte', key: 'eigene' } as const, '')
 const spaeterA = atom({ plugin: 'offene-punkte', key: 'spaeter' } as const, '')
 
 type Els = ReturnType<EngineInterface['ui']['resolve']>
+
+export const schlussFarbe = (a: Abschluss): string => ({ gesichert: 'green', hinweis: 'yellow', offen: 'red' })[a.stand]
+export const schlussTitel = (a: Abschluss): string => `${a.stand === 'offen' ? '✗' : '✓'} ${a.titel}`
+
+/** Das Ergebnis von /offen abschluss; `zu` nur dort, wo man es wegklicken kann (Band). */
+export function abschlussKarte(els: Els, a: Abschluss, zu?: () => void) {
+  const { Box, Button, Text } = els
+  return (
+    <Box key="abschluss" flexDirection="column" borderStyle="round" borderColor={schlussFarbe(a)} paddingX={1}>
+      <Text color={schlussFarbe(a)} bold wrap="wrap">{schlussTitel(a)}</Text>
+      {a.zeilen.map((t, i) => <Text key={`abschluss-${i}`} wrap="wrap">{t}</Text>)}
+      {zu !== undefined && <Button key="abschluss-zu" label="Ausblenden" onPress={zu} />}
+    </Box>
+  )
+}
 
 /**
  * Die Wahl zu einem Punkt: eine Auswahlliste, wo die Oberflaeche eine hat,

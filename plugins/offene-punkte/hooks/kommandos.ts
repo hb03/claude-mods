@@ -16,6 +16,7 @@ import { ablageOrt, aendere, lebenszeichen, mitSperre, nachladen, nummernAb, nut
 import { windowsHost } from './app'
 import { ueberblickErneuern } from './haiku'
 import { optionenText } from './oberflaeche'
+import { abschlussStarten } from './abschluss'
 import { archivIndexAufbauen, planBefehl } from './plaene'
 
 // Die Zustandsreferenzen stehen in jeder Datei, die sie liest oder schreibt: der Lader der Engine
@@ -46,18 +47,19 @@ function wartende($: EngineInterface, archiv: string): Promise<string> {
  * uebergaben/, wartet.txt merkt sie fuer die naechste neue Unterhaltung vor. Erst wenn beides
  * nachweislich steht, folgt /clear (ohne „nur“); scheitert etwas, bleibt die Sitzung, wie sie ist.
  */
-async function uebergabeSchreiben($: EngineInterface, clear: boolean): Promise<string> {
-  if (z.turnLaeuft) return 'Claude arbeitet noch – /offen übergabe, wenn die Antwort fertig ist.'
+export async function uebergabeSchreiben($: EngineInterface, clear: boolean): Promise<{ ok: boolean; text: string }> {
+  const nein = (text: string) => ({ ok: false, text })
+  if (z.turnLaeuft) return nein('Claude arbeitet noch – /offen übergabe, wenn die Antwort fertig ist.')
   const archiv = await uebergabeOrdner($)
-  if (archiv === null) return 'Kein Ablageort für die Übergabe.'
+  if (archiv === null) return nein('Kein Ablageort für die Übergabe.')
   $.ui.toast('Übergabe wird geschrieben …', { timeoutMs: 4000 })
   const r = await $.model.fork({ prompt: UEBERGABE })
   if (!r.isAnswered) {
-    return r.reason === 'nothing-to-fork'
+    return nein(r.reason === 'nothing-to-fork'
       ? 'Noch nichts zu übergeben – die Sitzung hat noch keine Antwort.'
-      : `Übergabe nicht geschrieben (${r.reason}); die Sitzung bleibt, wie sie ist.`
+      : `Übergabe nicht geschrieben (${r.reason}); die Sitzung bleibt, wie sie ist.`)
   }
-  if (r.text.trim() === '') return 'Übergabe nicht geschrieben (leere Antwort); die Sitzung bleibt, wie sie ist.'
+  if (r.text.trim() === '') return nein('Übergabe nicht geschrieben (leere Antwort); die Sitzung bleibt, wie sie ist.')
   const [jetzt, vorhanden] = await Promise.all([$.clock.now(), uebergabenIn($, archiv)])
   const name = uebergabeName(jetzt, vorhanden)
   const datei = `${archiv}/${name}`
@@ -65,15 +67,15 @@ async function uebergabeSchreiben($: EngineInterface, clear: boolean): Promise<s
   // Zurueckgelesen statt vertraut: ein /clear auf eine halb geschriebene Datei waere nicht mehr gutzumachen.
   const steht = await $.fs.write(datei, text).then(() => $.fs.read(datei)).then(t => String(t) === text).catch(() => false)
   const vorgemerkt = steht && await $.fs.write(`${archiv}/${WARTET}`, `${name}\n`).then(() => wartende($, archiv)).then(w => w === name).catch(() => false)
-  if (!vorgemerkt) return `Übergabe nicht gespeichert (${datei}); die Sitzung bleibt, wie sie ist.`
+  if (!vorgemerkt) return nein(`Übergabe nicht gespeichert (${datei}); die Sitzung bleibt, wie sie ist.`)
   const index = await $.fs.read(`${archiv}/index.md`).then(t => String(t)).catch(() => '')
   await $.fs.write(`${archiv}/index.md`, uebergabeIndex(index, name, r.text, jetzt))
     .catch(fehler => $.ui.log(`offene-punkte: Übergaben-Index nicht geschrieben (${String(fehler)})`))
   $.ui.log(`offene-punkte: Übergabe ${datei}`)
-  if (!clear) return `Übergabe gespeichert: ${datei}\nDie nächste neue Unterhaltung (nach /clear oder Neustart) bekommt sie mit der ersten Nachricht.`
+  if (!clear) return { ok: true, text: `Übergabe gespeichert: ${datei}\nDie nächste neue Unterhaltung (nach /clear oder Neustart) bekommt sie mit der ersten Nachricht.` }
   // Nicht im Hook selbst: aus /offen (command.run) heraus lehnt die Engine einen weiteren Befehl ab.
   $.clock.after(0, () => void clearNachUebergabe($))
-  return `Übergabe gespeichert: ${datei}\n/clear folgt – die neue Unterhaltung bekommt sie mit deiner ersten Nachricht.`
+  return { ok: true, text: `Übergabe gespeichert: ${datei}\n/clear folgt – die neue Unterhaltung bekommt sie mit deiner ersten Nachricht.` }
 }
 
 /** /clear nach der Uebergabe; nimmt die Engine es nicht an, liegt es in der (leeren) Eingabe. */
@@ -395,7 +397,8 @@ export async function offenKommando($: EngineInterface, args: string, quelle: 'b
     return `Prüfung von ${inArbeit.length} ${inArbeit.length === 1 ? 'Gedanken' : 'Gedanken'} geht an Claude.`
   }
   if (k.art === 'gedanke') return gedankeTun($, k.nummer, k.tun, k.text)
-  if (k.art === 'uebergabe') return uebergabeSchreiben($, k.clear)
+  if (k.art === 'abschluss') return abschlussStarten($)
+  if (k.art === 'uebergabe') return (await uebergabeSchreiben($, k.clear)).text
   if (k.art === 'uebergaben') return uebergabenListe($)
   if (k.art === 'uebergabe-zeigen') return uebergabeZeigen($, k.nummer)
   if (k.art === 'kosten') {

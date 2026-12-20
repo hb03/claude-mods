@@ -1,8 +1,8 @@
 // Zeichnungen nur fuer die Claude-App: das Widget (kleine Form des Pane) und die Planbalken
 import type { EngineInterface } from 'claude-code'
-import type { Punkt } from '../types'
+import type { Abschluss, Punkt } from '../types'
 import type { PlanKurzFassung } from './logik'
-import { kopf } from './oberflaeche'
+import { kopf, schlussFarbe, schlussTitel } from './oberflaeche'
 
 type Els = ReturnType<EngineInterface['ui']['resolve']>
 
@@ -24,12 +24,13 @@ export function planBalken(els: Els, plaene: readonly PlanKurzFassung[], mitSchr
 }
 
 /** Auf einen Blick, ohne Knoepfe: Klicks kommen im Widget nicht sicher an. */
-export function widget(els: Els, dran: readonly Punkt[], ruhend: number, plaene: readonly PlanKurzFassung[]) {
+export function widget(els: Els, dran: readonly Punkt[], ruhend: number, plaene: readonly PlanKurzFassung[], schluss: Abschluss | null) {
   const { Box, Text } = els
   const erster = dran[0]
   const aktiv = plaene.filter(p => p.zustand === 'aktiv').slice(0, 2)
   return (
     <Box flexDirection="column" gap={1}>
+      {schluss !== null && <Text key="abschluss" color={schlussFarbe(schluss)} bold wrap="wrap">{schlussTitel(schluss)}</Text>}
       <Text>
         <Text bold>{dran.length === 0 ? 'Nichts offen' : `${dran.length} offen`}</Text>
         <Text dimColor>{ruhend > 0 ? ` · ${ruhend} zurückgelegt` : ''}</Text>
