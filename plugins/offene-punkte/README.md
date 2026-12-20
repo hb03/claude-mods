@@ -20,7 +20,8 @@ Mod für Claude Code: führt, was in einer Sitzung noch offen ist – Entscheidu
 ## In der Claude-App (ab 0.21.0)
 
 - **Erkennung.** Die App startet Sitzungen über das SDK und meldet `isInteractive: false`. Der Mod erkennt sie an `CLAUDE_CODE_ENTRYPOINT=claude-desktop` oder an einer angehängten Oberfläche (`session.attach`) und läuft dort wie im Terminal, samt Haiku. Getipptes kommt dort mit Herkunft `sdk`; Ereignisse der App (`<ci-monitor-event>`, `<side-sessions-event>`) zählen als Maschine.
-- **Widget.** `/offen widget` oder das minimierte Pane: Zahl der offenen Punkte, der dringendste, bis zu zwei Planbalken, je mit „Weiterarbeiten“ (wie `/offen plan 7 weiter` in dieser Sitzung; nur wenn ein Schritt frei, verwaist oder hier begonnen ist). Im großen Pane steht der Knopf auch; Antworten geht nur dort. In der Desktop-App öffnet es sich von selbst, sobald etwas offen ist – einmal je Sitzung, geschlossen bleibt es zu (Option `widgetVonSelbst`).
+- **Offene Punkte von selbst.** In der Desktop-App öffnet sich das Pane „Offene Punkte“, sobald etwas offen ist – einmal je Sitzung, geschlossen bleibt es zu (Option `widgetVonSelbst`). Der Mod bittet dabei um die kleine Form; zeigt die App sie, stehen dort nur die Zahl der offenen Punkte, der dringendste und bis zu zwei Planbalken. Bisher erschien im Test das große Pane.
+- **Weiterarbeiten.** Knopf bei jedem Plan im Pane: wie `/offen plan 7 weiter` in dieser Sitzung; nur wenn ein Schritt frei, verwaist oder hier begonnen ist.
 - **Rechtsklick.** Auf markiertem Text im Gespräch: „Als offenen Punkt“ und „Als Gedanke“.
 - **Mitteilungen** (Option `mitteilungen`). Ein neuer blockierter Punkt meldet sich nach einer Minute, wenn du bis dahin nicht zurück bist (unter Windows: wenn er dann noch offen ist und du in der Sitzung nichts getippt hast); ein zurückgelegter am Tag um 8 Uhr (höchstens sieben Tage voraus, weiter entfernte plant die nächste Sitzung ein). Erledigtes nimmt seine Mitteilung zurück. Unter Windows zeigt der Mod sie selbst über Windows PowerShell (Absender „Windows PowerShell“), weil die App Mitteilungen von Plugins noch nicht freigeschaltet hat; den Termin um 8 Uhr hält Windows, auch ohne laufende Sitzung. Wird die Sitzung innerhalb der Minute archiviert oder beendet, kommt keine.
 - **Keine Doppelfragen.** Eine Frage allein in der letzten Zeile bekommt von der App schon Knöpfe: Claude schreibt dafür keinen Block, und Haiku fasst sie nicht nach. Sie steht damit nicht in `offen.md`.
@@ -32,7 +33,6 @@ Mod für Claude Code: führt, was in einer Sitzung noch offen ist – Entscheidu
 |---|---|
 | `/offen` | Liste mit Überblick und Menü; steht das Pane, nur eine Zeile |
 | `/offen hilfe` | alle Befehle, nach Gruppen |
-| `/offen widget` | kleine Karte neben dem Gespräch (nur Claude-App) |
 | `/offen 2 a` · `/offen 2 a c` | Antwort(en) wählen |
 | `/offen 2 <Text>` · `/offen 2 antwort <Text>` | freie Antwort, geht sofort |
 | `/offen 2 erledigt|weg|aktuell` · `/offen 2 3 erledigt` | schließen, verwerfen, zurückholen; mehrere auf einmal (die alten Kurzformen `/erledigt 2 3` und `/weg 2` gehen weiter, stehen aber nicht mehr in der Befehlsliste) |
@@ -92,7 +92,7 @@ Im Git-Repo `<projekt>/offene-punkte/` (in `.git/info/exclude` eingetragen), son
 | `haikuBisProzent` | 85 | darüber (5-Stunden-Fenster) kein Haiku mehr |
 | `fragenAnzeigen` | true | aus: nur Statuszeile und `/offen` |
 | `mitteilungen` | true | Systemmeldungen in der Claude-App |
-| `widgetVonSelbst` | true | Widget in der Desktop-App von selbst öffnen, sobald etwas offen ist |
+| `widgetVonSelbst` | true | Pane „Offene Punkte“ in der Desktop-App von selbst öffnen, sobald etwas offen ist |
 
 Ohne Menschen davor (`claude -p`, SDK) bleibt der Mod still; Antworten auf Maschinen-Eingaben (Peer-Nachrichten, Zeitpläne, claude-webs Klärung) werden nicht ausgewertet.
 

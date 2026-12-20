@@ -73,7 +73,7 @@ Die Nummer steht jeweils beim Punkt. Alles Weitere findest du im Menü oben im F
 | den Faden wiederfinden | `/offen zusammenfassung` |
 | gleich frisch weiterarbeiten | `/offen übergabe` schreibt die Übergabe und leert den Verlauf. |
 | ein großes Vorhaben verfolgen | Bitte Claude um einen [Plan mit Schritten](#pläne-für-größere-vorhaben). |
-| in der Desktop-App alles im Blick haben | `/offen widget` öffnet eine kleine Karte. |
+| in der Desktop-App alles im Blick haben | `/offen` öffnet das Fenster „Offene Punkte“ neben dem Gespräch. |
 
 </details>
 

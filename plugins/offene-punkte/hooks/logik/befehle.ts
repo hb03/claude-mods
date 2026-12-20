@@ -257,7 +257,7 @@ Sitzung
   /offen überblick               den kurzen Überblick neu schreiben
   /offen übergabe [nur]          Übergabe schreiben und Verlauf leeren (nur: ohne Leeren)
   /offen übergaben · /offen übergabe 2   ältere Übergaben
-  /offen kosten [Tage] · /offen widget · /offen archiv index`
+  /offen kosten [Tage] · /offen archiv index`
 
 /**
  * Die Bitte, die /offen klären an Claude schickt. Beginnt mit „Automatische Klärung“, damit der

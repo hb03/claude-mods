@@ -474,7 +474,7 @@ describe('Pane und Widget in der App', () => {
   test('/offen widget fragt nach der kleinen Form', async ($, on) => {
     mock.clock(on, { now: JETZT })
     const w = welt(on, 'claude-desktop')
-    expect(await befehl($, 'widget')).toContain('als Widget')
+    expect(await befehl($, 'widget')).toBe('Offene Punkte geöffnet.')
     expect(w.offen[0]).toMatchObject({ id: 'offene-punkte', placement: 'widget' })
   })
 

@@ -509,9 +509,10 @@ export const register: Register = (on, options) => {
   })
 
   on('command.run', { command: 'offen' }, async ($, e) => {
+    // Nur ein Wunsch: die Claude-App zeigte am 20.12.2026 trotzdem das grosse Pane, deshalb steht der Befehl nicht in der Anleitung.
     if (e.args.trim().toLowerCase() === 'widget') {
       const r = await $.ui.open({ id: PANE, title: 'Offene Punkte', placement: 'widget' })
-      return { text: r.isPlaced ? 'Offene Punkte als Widget – zum Antworten vergrößern.' : 'Hier ist kein Platz für das Widget – /offen zeigt die Liste.' }
+      return { text: r.isPlaced ? 'Offene Punkte geöffnet.' : 'Hier ist kein Platz für das Fenster – /offen zeigt die Liste.' }
     }
     const antwort = await offenKommando($, e.args)
     if (antwort !== null) return { text: antwort }
