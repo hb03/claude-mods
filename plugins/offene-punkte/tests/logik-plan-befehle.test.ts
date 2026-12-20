@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
-  indexAusVerlauf, indexErgaenzen, kommando, naechsterSchritt, planAnzeigeZeile, planDetailText, planIndexZeile, planKurzFassung, planLesen,
-  planListeText, planStatusText, planWeiterBitte, planZustandHand, punktIndexZeile, schrittHand,
+  indexAusVerlauf, indexErgaenzen, istMaschinenEingabe, kommando, naechsterSchritt, planAnzeigeZeile, planDetailText, planIndexZeile, planKurzFassung, planLesen,
+  planListeText, plaeneAbarbeitenBitte, planStatusText, planWeiterBitte, planZustandHand, punktIndexZeile, schrittHand,
 } from '../hooks/logik'
 import type { Plan, PlanKontext } from '../hooks/logik'
 import type { Punkt } from '../types'
@@ -149,6 +149,18 @@ describe('Anzeige', () => {
     expect(eigen).toContain('Setze den Schritt P7.2')
     expect(eigen).toContain('9 von 12 Tests grün')
     expect(eigen).not.toContain('schritt begonnen')
+  })
+})
+
+describe('Alle Pläne abarbeiten', () => {
+  test('die Bitte nennt jeden Plan mit seinen offenen Schritten, nicht die erledigten, und ist eine Maschinen-Eingabe', () => {
+    const t = plaeneAbarbeitenBitte([plan(), { ...plan(), nr: 8, titel: 'Zwei', zustand: 'ruht' }], k(), '/o')
+    expect(istMaschinenEingabe(t)).toBe(true)
+    expect(t).toContain('P7 Lernender Kern 1/4 · aktiv')
+    expect(t).toContain('P8 Zwei 1/4 · ruht')
+    expect(t).toContain('P7.3 Ausrollen mumu1')
+    expect(t).not.toContain('P7.1 Stufe 1 bauen')
+    expect(t).toContain('/o/plaene/')
   })
 })
 

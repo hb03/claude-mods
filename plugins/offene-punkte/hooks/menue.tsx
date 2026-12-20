@@ -17,7 +17,7 @@ const punkteA = atom({ plugin: 'offene-punkte', key: 'punkte' } as const, [])
 const menueA = atom({ plugin: 'offene-punkte', key: 'menue' } as const, { art: '', titel: '', text: '' })
 
 /** Diese Befehle schicken Claude etwas oder lesen seinen Verlauf: nicht in einen laufenden Turn hinein. */
-const BRAUCHT_RUHE = new Set(['klären', 'gedanken prüfen', 'zusammenfassung', 'übergabe nur', 'abschluss'])
+const BRAUCHT_RUHE = new Set(['klären', 'fragen', 'pläne abarbeiten', 'gedanken prüfen', 'zusammenfassung', 'übergabe nur', 'abschluss'])
 
 /** Ein Doppelklick zählt einmal; was Claude etwas schickt, braucht einen Moment, bis der Turn läuft. */
 const DOPPELT_MS = 5000
@@ -58,12 +58,13 @@ type Sicht = Awaited<ReturnType<typeof sicht>>
 const aufnehmbar = (p: Punkt, s: Sicht): boolean =>
   p.status === 'offen' && p.ruht?.interview !== true && !fremd(p, s.sitzung) && ruht(p, s)
 
-/** Vier Gruppen mit Knoepfen, darunter Eingabefeld, Rueckfrage oder Ergebnis. `planNrn`: hier weiterfuehrbare Plaene. */
-export async function menue($: EngineInterface, els: Els, planNrn: readonly number[]) {
+/** Vier Gruppen mit Knoepfen, darunter Eingabefeld, Rueckfrage oder Ergebnis. `planNrn`: hier weiterfuehrbare Plaene, `planZahl`: alle offenen. */
+export async function menue($: EngineInterface, els: Els, planNrn: readonly number[], planZahl: number) {
   const { Box, Button, Markdown, Text } = els
   const [ansicht, punkte, s, g] = await Promise.all([read($, menueA), read($, punkteA), sicht($), gedankenDatei($).catch(() => null)])
   const offen = offene(punkte)
   const ruhend = offen.filter(p => aufnehmbar(p, s)).length
+  const abklaerbar = offen.some(p => !fremd(p, s.sitzung) && p.ruht?.interview !== true)
   const inArbeit = (g?.d.gedanken ?? []).some(x => gedankeZustand(x) === 'in Arbeit')
   const mitFeld = 'Input' in els
   const zu = () => void update($, menueA, () => LEER)
@@ -74,12 +75,16 @@ export async function menue($: EngineInterface, els: Els, planNrn: readonly numb
   const gruppen = [
     { titel: 'Punkte', knoepfe: [
       ...(mitFeld ? [<Button key="menue-neu" label="Neuer Punkt" onPress={feld('neu')} />] : []),
-      ...(offen.length > 0 ? [los('klaeren', 'Claude klären lassen', 'klären')] : []),
+      ...(abklaerbar ? [los('fragen', 'Alle Fragen abklären', 'fragen')] : []),
+      ...(offen.length > 0 ? [los('klaeren', 'Erledigtes aussortieren', 'klären')] : []),
       ...(ruhend > 0 ? [<Button key="menue-aufnehmen" label={`Zurückgelegte wieder fragen (${ruhend})`} onPress={() => void alleAufnehmen($)} />] : []),
       ...(offen.length > 0 ? [<Button key="menue-leeren" label="Liste leeren" onPress={() => void update($, menueA, () => ({ ...LEER, art: 'leeren' as const }))} />] : []),
     ] },
-    { titel: 'Pläne', knoepfe: planNrn.slice(0, 3).map(nr =>
-      <Button key={`menue-plan-${nr}`} label={`An P${nr} arbeiten`} onPress={() => void planWeiterKnopf($, nr)} />) },
+    { titel: 'Pläne', knoepfe: [
+      ...(planZahl > 0 ? [los('plaene', 'Alle prüfen und abarbeiten', 'pläne abarbeiten')] : []),
+      ...planNrn.slice(0, 3).map(nr =>
+        <Button key={`menue-plan-${nr}`} label={`An P${nr} arbeiten`} onPress={() => void planWeiterKnopf($, nr)} />),
+    ] },
     { titel: 'Gedanken', knoepfe: [
       ...(mitFeld ? [<Button key="menue-gedanke" label="Notieren" onPress={feld('gedanke')} />] : []),
       ...(inArbeit ? [los('pruefen', 'Prüfen lassen', 'gedanken prüfen')] : []),

@@ -680,7 +680,7 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column" {...(app ? { gap: 1 } : {})}>
         {schluss !== null && abschlussKarte(els, schluss)}
-        {await menue($, els, nrn)}
+        {await menue($, els, nrn, kurz.length)}
         {ueberblick !== '' && (
           <Box key="ueberblick" flexDirection="column" marginBottom={1}>
             <Text bold>Überblick</Text>

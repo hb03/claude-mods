@@ -78,6 +78,8 @@ export type Kommando =
   /** Claude soll die offenen Punkte selbst durchgehen (erledigt/überholt per Marke), ohne sie neu zu formulieren;
    *  alle: auch zurückgelegte und die anderer Sitzungen (die werden dafür übernommen). */
   | { art: 'klaeren'; alle: boolean }
+  /** Alle offenen Fragen abklären: Claude klärt selbst, was geht, und fragt den Nutzer nach dem Rest. */
+  | { art: 'fragen' }
   /** Den Überblick aus dem Verlauf neu schreiben lassen (Haiku). */
   | { art: 'ueberblick' }
   | { art: 'kosten'; tage: number }
@@ -97,6 +99,8 @@ export type Kommando =
   | { art: 'plan-liste' }
   | { art: 'plan-zeigen'; plan: number }
   | { art: 'plan-weiter'; plan: number }
+  /** Alle offenen Pläne mit dem tatsächlichen Stand abgleichen und abarbeiten. */
+  | { art: 'plan-alle' }
   | { art: 'plan-zustand'; plan: number; tun: 'ruht' | 'aktiv' | 'abbrechen'; text: string }
   | { art: 'plan-schritt'; plan: number; schritt: number; tun: 'erledigt' | 'offen' | 'entfaellt'; text: string }
   /** Einmalig und wiederholbar: den Archiv-Index aus den vorhandenen antworten-*.md aufbauen. */
@@ -147,6 +151,7 @@ export function kommando(args: string): Kommando {
   }
   const plan = planKommando(args.trim())
   if (plan !== null) return plan
+  if (/^pl(?:ä|ae)ne\s+abarbeiten$/i.test(args.trim())) return { art: 'plan-alle' }
   if (/^archiv\s+index$/i.test(args.trim())) return { art: 'archiv-index' }
   const gedanke = /^gedanke\s+G?(\d+)\s+(senden|interview|punkt|erledigt|weg)(?:\s+([\s\S]*))?$/i.exec(args.trim())
   if (gedanke !== null) {
@@ -174,6 +179,7 @@ export function kommando(args: string): Kommando {
   if (viele !== null) return { art: 'punkte', nummern: kurzNummern(viele[1] ?? '') ?? [], tun: /^(weg|verwerfen)$/.test(viele[2] ?? '') ? 'weg' : 'erledigt' }
   const klaeren = /^(?:(alle)\s+)?kl(?:ä|ae)ren(?:\s+(alle))?$/.exec(a)
   if (klaeren !== null) return { art: 'klaeren', alle: klaeren[1] !== undefined || klaeren[2] !== undefined }
+  if (a === 'fragen') return { art: 'fragen' }
   if (/^abschlu(?:ss|ß)$|^abschlie(?:ß|ss)en$/.test(a)) return { art: 'abschluss' }
   if (a === 'überblick' || a === 'ueberblick') return { art: 'ueberblick' }
   const kosten = /^kosten(?:\s+(\d+))?$/.exec(a)
@@ -237,6 +243,7 @@ Punkte
   /offen 2 später [sitzung|morgen|drei|woche]
   /offen neu <Text>              eigenen Punkt anlegen
   /offen klären [alle]           Claude prüft, was sich erledigt hat
+  /offen fragen                  alle Fragen abklären: Claude klärt, was geht, und fragt dich den Rest
   /offen alle erledigt|weg [Grund]
   /offen senden                  gesammelte Antworten jetzt schicken
   /offen leeren                  Liste leeren (fragt nach)
@@ -245,6 +252,7 @@ Pläne
   /offen plan [7]                alle Pläne oder die Schritte von P7
   /offen plan 7 weiter|ruht|aktiv|abbrechen [Grund]
   /offen plan 7 schritt 3 erledigt|offen|entfällt [Text]
+  /offen pläne abarbeiten        Claude prüft alle offenen Pläne und arbeitet sie ab
 
 Gedanken
   /offen gedanke <Text>          Einfall notieren
@@ -268,6 +276,26 @@ Sitzung
 export function klaerungsBitte(punkte: readonly Punkt[]): string {
   const liste = punkte.map(p => `#${p.nr ?? '?'} ${p.titel} (${p.frage})`).join('; ')
   return `Automatische Klärung der offenen Punkte: ${liste}. Geh sie durch. Ist einer inzwischen erledigt, entschieden oder hinfällig - aus dem Verlauf, oder weil du es selbst nachsehen kannst (Code, Logs, Dateien, Commits) -, schreib je eine Zeile „erledigt: #N – Grund“ bzw. „überholt: #N – Grund“. Noch offene Punkte nicht neu formulieren und keine neuen Punkte anlegen; nenne sie höchstens als „offen: #N – was noch fehlt“ in einer Zeile. Nichts umsetzen.`
+}
+
+/**
+ * Die Bitte von /offen fragen. Anders als klaerungsBitte (nur aussortieren) endet sie erst, wenn jede Frage
+ * beantwortet ist. Auch sie beginnt mit „Automatische Klärung“: nur Marken und Block zählen.
+ */
+export function fragenBitte(punkte: readonly Punkt[]): string {
+  const liste = punkte.map(p => {
+    const wahl = p.optionen.map((o, i) => `${String.fromCharCode(97 + i)}) ${o.label}`).join(' ')
+    return `- #${p.nr ?? '?'} ${p.titel} (${p.art}${p.stufe === 'blockiert' ? ', blockiert' : ''}): ${p.frage}${wahl !== '' ? ` ${wahl}` : ''}${p.info !== '' ? ` – ${p.info}` : ''}`
+  }).join('\n')
+  return `Automatische Klärung aller offenen Fragen: Der Nutzer will jetzt alle offenen Punkte abklären.
+
+${liste}
+
+1. Sieh zuerst selbst nach (Verlauf, Code, Logs, Dateien, Commits). Was erledigt oder hinfällig ist oder sich durch Nachsehen eindeutig beantwortet, fragst du nicht mehr.
+2. Alles, was der Nutzer entscheiden, freigeben oder selbst tun muss, fragst du mit AskUserQuestion: blockierte zuerst, höchstens vier Fragen je Runde, weiter bis alle gestellt sind. Jede Frage nennt #Nr und Titel und ist ohne Vorwissen verständlich, deine Empfehlung steht als erste Möglichkeit, „Später“ ist immer dabei. Bei einer Aufgabe des Nutzers nennst du die nötigen Schritte. Steht AskUserQuestion nicht zur Verfügung, stell die Fragen nummeriert als Text.
+3. Entscheide nichts an seiner Stelle, und werte keine Antwort als Freigabe für mehr, als gefragt war. Setz danach um, was aus den Antworten folgt; ist es Arbeit in mehreren Schritten, leg dafür einen \`\`\`plan-Block an.
+
+In der letzten Antwort steht je geklärtem Punkt eine Zeile „erledigt: #N – Ergebnis“ bzw. „überholt: #N – Grund“; frühere Zwischentexte zählen nicht. Was auf „Später“ steht oder noch Arbeit braucht, bleibt ohne Marke offen. Keine neuen Punkte für Fragen, die es schon gibt.`
 }
 
 /** Vorbereitete Bitten zu einem Punkt (Knöpfe Erklären, Planungsinterview, Selbst klären); der Punkt bleibt offen. */

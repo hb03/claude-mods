@@ -996,6 +996,29 @@ export function planWeiterBitte(p: Plan, k: PlanKontext): string {
   return `Automatische Klärung der Planschritte: Der Nutzer bittet, P${p.nr} „${p.titel}“ weiterzuführen. Nimm ${was} mit „schritt begonnen: P${p.nr}.${n?.nr ?? verwaist[0]?.nr ?? 1}“ auf und arbeite ihn ab.${vorsicht}`
 }
 
+/**
+ * „/offen pläne abarbeiten“: erst jeden Plan mit der Wirklichkeit abgleichen, dann abarbeiten, was frei ist. Marken liest
+ * der Mod nur aus der letzten Antwort des Turns - deshalb sammelt Claude sie dort.
+ */
+export function plaeneAbarbeitenBitte(plaene: readonly Plan[], k: PlanKontext, ordner: string): string {
+  const liste = plaene.map(p => [
+    planAnzeigeZeile(p, k),
+    ...(p.ziel !== '' ? [`  Ziel: ${p.ziel}`] : []),
+    ...planSchrittZeilen(p, k).filter(s => s.zustand !== 'erledigt' && s.zustand !== 'entfaellt').map(s => `  ${s.text}`),
+  ].join('\n')).join('\n')
+  return `Automatische Klärung aller Pläne: Der Nutzer bittet, alle offenen Pläne zu prüfen und abzuarbeiten. Offene Schritte:
+
+${liste}
+
+Die vollständigen Pläne liegen in ${ordner}/plaene/ (nur lesen, Änderungen über Marken und \`\`\`plan-Block).
+
+1. Prüfen: Gleiche jeden Plan mit dem tatsächlichen Stand ab (Dateien, git log und status, Tests), auch die als erledigt geführten Schritte. Was schon fertig ist, hakst du mit Beleg ab, Hinfälliges streichst du. Ist ein erledigter Schritt in Wahrheit nicht fertig, häng einen neuen Schritt für den Rest an.
+2. Abarbeiten: Nimm danach in jedem aktiven Plan die freien, eigenen und verwaisten Schritte der Reihe nach auf, bis keiner mehr frei ist; wird durch einen fertigen Schritt der nächste frei, mach mit ihm weiter. Bei verwaisten Schritten sieh vorher nach, was davon schon im Arbeitsordner liegt. Ruhende Pläne prüfst du nur. Schritte bei einer anderen Sitzung, mit späterem „ab“ oder mit „wartet auf #N“ lässt du liegen.
+3. Diese Bitte ist keine neue Freigabe: Push, Veröffentlichen, Löschen und Ähnliches nur, wenn der Nutzer es schon erlaubt hat. Sonst leg einen Punkt im \`\`\`offen-Block an und arbeite am nächsten freien Schritt weiter.
+
+Marken zählen nur in deiner letzten Antwort. Dort steht je Schritt eine Zeile, in der Reihenfolge der Schritte: „schritt erledigt: P7.2 – Commit abc1234“ (oder „– geprüft: …“), „schritt entfällt: P7.4 – Grund“, bei Angefangenem „schritt begonnen: P7.3“ und danach „schritt stand: P7.3 – …“. Dazu je Plan ein Satz: was fertig ist und worauf der Rest wartet.`
+}
+
 /** Plan-Zustand von Hand: ruht, aktiv, abbrechen. */
 export function planZustandHand(plan: Plan, tun: 'ruht' | 'aktiv' | 'abbrechen', text: string): { plan: Plan; ok: boolean; antwort: string } {
   const nein = (grund: string) => ({ plan, ok: false, antwort: `P${plan.nr}: ${grund}.` })

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { Punkt } from '../types'
-import { VERSION, ausfuehrBitte, befehle, bitteZu, istMaschinenEingabe, klaerungsBitte, kommando, kostenZeile, schlussMarken } from '../hooks/logik'
+import { VERSION, ausfuehrBitte, befehle, bitteZu, fragenBitte, istMaschinenEingabe, klaerungsBitte, kommando, kostenZeile, schlussMarken } from '../hooks/logik'
 import type { Eng } from './helfer'
 
 // So 11.10.2026, 14:00 Ortszeit
@@ -54,6 +54,18 @@ describe('kommando: antwort, alle, klären', () => {
 })
 
 describe('Bitten und Kostenzeile', () => {
+  test('fragen und pläne abarbeiten: Befehle und Bitte', () => {
+    expect(kommando('Fragen')).toEqual({ art: 'fragen' })
+    for (const a of ['pläne abarbeiten', 'plaene abarbeiten']) expect(kommando(a)).toEqual({ art: 'plan-alle' })
+    const t = fragenBitte([punkt(3, 'Leitstand neu starten'), punkt(4, 'Logo einbauen')])
+    expect(istMaschinenEingabe(t)).toBe(true)
+    expect(t).toContain('#3 Leitstand neu starten')
+    expect(t).toContain('#4 Logo einbauen')
+    expect(t).toContain('AskUserQuestion')
+    // Die Beispiele in der Bitte dürfen selbst keine echte Nummer schließen.
+    expect(schlussMarken(t)).toEqual([])
+  })
+
   test('klaerungsBitte: beginnt mit „Automatische Klärung“, nennt Nummer und Titel, verlangt „erledigt: #N“', () => {
     const t = klaerungsBitte([punkt(3, 'Leitstand neu starten'), punkt(4, 'Logo einbauen')])
     expect(t).toStartWith('Automatische Klärung')

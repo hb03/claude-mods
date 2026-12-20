@@ -3,7 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import type { Option, Punkt } from '../types'
 import {
-  EINGANG_RUHE_MS, EINGANG_TAKT_MS, EINGANG_WACH_MS, HILFE_TEXT, UEBERGABE, ZUSAMMENFASSUNG, abgelehnteAenderungen, aenderungenZuIds, ausstehende, befehlEntfernen,
+  EINGANG_RUHE_MS, EINGANG_TAKT_MS, EINGANG_WACH_MS, HILFE_TEXT, UEBERGABE, ZUSAMMENFASSUNG, abgelehnteAenderungen, fragenBitte, aenderungenZuIds, ausstehende, befehlEntfernen,
   befehlVerschieben, eingangZeilen, fragbar, fremd, gedankeBitte, gedankeKurz, gedankenLesen, gedankenPruefBitte, gedankenText, gedankeZustand,
   geschlossenFuehren, indexZeile, klaerungsBitte, kommando, kostenAuswerten, naechsteGedankenNr, nichtsFragbar, notiz, nummerieren, offene,
   ruheVermerk, ueberblickGilt, ueberblickKontext, uebergabeDateien, uebergabeIndex, uebergabeKontext, uebergabeName, uebergabeText, zeitText, zusammenfuehren,
@@ -375,7 +375,7 @@ export async function offenKommando($: EngineInterface, args: string, quelle: 'b
     return antworten.filter(t => t !== '').join('\n')
   }
   if (k.art === 'archiv-index') return archivIndexAufbauen($)
-  if (k.art === 'plan-liste' || k.art === 'plan-zeigen' || k.art === 'plan-weiter' || k.art === 'plan-zustand' || k.art === 'plan-schritt') return planBefehl($, k)
+  if (k.art === 'plan-liste' || k.art === 'plan-alle' || k.art === 'plan-zeigen' || k.art === 'plan-weiter' || k.art === 'plan-zustand' || k.art === 'plan-schritt') return planBefehl($, k)
   if (k.art === 'senden') {
     const n = gesammelt(await read($, punkteA)).length
     if (z.vorschlag !== '') {
@@ -456,6 +456,19 @@ export async function offenKommando($: EngineInterface, args: string, quelle: 'b
     const zusatz = fremde.size > 0 ? ` (${fremde.size} aus anderen Sitzungen hierher übernommen)`
       : uebrig > 0 ? ` (${uebrig} weitere aus anderen Sitzungen oder zurückgelegt: /offen klären alle)` : ''
     return `Klärung von ${liste.length} ${liste.length === 1 ? 'Punkt' : 'Punkten'} geht an Claude${zusatz}.`
+  }
+  if (k.art === 'fragen') {
+    // Auch Zurückgelegtes; was anderen Sitzungen gehört oder gerade im Interview ist, bleibt dort.
+    const s = await sicht($)
+    const punkte = await read($, punkteA)
+    const liste = offene(punkte).filter(p => !fremd(p, s.sitzung) && p.ruht?.interview !== true)
+    if (liste.length === 0) return nichtsFragbar(punkte, s)
+    const text = fragenBitte(liste)
+    z.eingabeArt = 'maschine'
+    $.clock.after(0, () => {
+      void $.prompt.submit({ text, asUser: true }).catch(fehler => $.ui.log(`offene-punkte: Fragen nicht gesendet (${String(fehler)})`))
+    })
+    return `${liste.length === 1 ? 'Ein Punkt geht' : `${liste.length} Punkte gehen`} zum Abklären an Claude. Was nur du beantworten kannst, fragt er dich gleich.`
   }
   if (k.art === 'alle') {
     // Sammelschluss ohne Modellrunde (claude-web, Aufraeumen); im Verlauf je Punkt nur eine Kurzzeile.

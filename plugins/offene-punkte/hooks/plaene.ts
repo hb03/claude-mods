@@ -7,7 +7,7 @@ import {
   PLAN_LOG_FORMAT, abgleichVermerken, blockAnwenden, commitAnwenden, datum, hatAktivenPlan, hoechstePlanImIndex, markeAnwenden, markenCommits,
   nummerieren, offene, planBloeckeLesen, planCommitTreffer, planDateiName, planEinspielung, planLesen, planMarkenLesen, planNrAusName,
   planRuhePunkt, planText, planVerlaufEintrag, punktFrei, ruheFaellig, sitzungUebertragen, verlaufKopf, verwaistErkennen, wartendeAufGeschlossene,
-  planAbgleichKandidaten, befehlEntfernen, indexAusVerlauf, planAnzeigeZeile, planDetailText, planIndexZeile, planListeText, planWeiterBitte, planWeiterMoeglich,
+  planAbgleichKandidaten, befehlEntfernen, indexAusVerlauf, planAnzeigeZeile, planDetailText, planIndexZeile, planListeText, plaeneAbarbeitenBitte, planWeiterBitte, planWeiterMoeglich,
   planZustandHand, schrittHand, planKurzFassung, planSchrittZeilen, planStatusText,
 } from './logik'
 import type { Kommando, Plan, PlanAbgleichErgebnis, PlanAbgleichKandidat, PlanKontext, PlanKurzFassung, SchrittZeile } from './logik'
@@ -351,6 +351,16 @@ export async function planBefehl($: EngineInterface, k: Kommando): Promise<strin
   if (k.art === 'plan-liste') {
     const [dateien, kx] = [await plaeneLesen($), await planKontextBauen($)]
     return planListeText(dateien.map(d => d.plan), kx)
+  }
+  if (k.art === 'plan-alle') {
+    const offen = (await plaeneLesen($)).map(d => d.plan).filter(p => p.zustand === 'aktiv' || p.zustand === 'ruht')
+    if (offen.length === 0) return 'Es gibt keine offenen Pläne.'
+    const text = plaeneAbarbeitenBitte(offen, await planKontextBauen($), o.ordner)
+    z.eingabeArt = 'maschine'
+    $.clock.after(0, () => {
+      void $.prompt.submit({ text, asUser: true }).catch(fehler => $.ui.log(`offene-punkte: Plan-Bitte nicht gesendet (${String(fehler)})`))
+    })
+    return `${offen.length === 1 ? 'Ein Plan geht' : `${offen.length} Pläne gehen`} zum Prüfen und Abarbeiten an Claude.`
   }
   if (k.art !== 'plan-zeigen' && k.art !== 'plan-weiter' && k.art !== 'plan-zustand' && k.art !== 'plan-schritt') return 'Kein Plan-Befehl.'
   const nr = k.plan
